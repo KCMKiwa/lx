@@ -86,7 +86,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   private let spinner = NSProgressIndicator()
   private let emptyLabel = NSTextField(labelWithString: "no results")
   private let listScroll = NSScrollView()
-  let detailText = NSTextView()
+  // TextKit 1 from the start: `detailTextHeight` reads its layout manager, and the switch from
+  // TextKit 2 that this forces left stale lines of the previous text on screen.
+  let detailText = NSTextView(usingTextLayoutManager: false)
   private let detailScroll = NSScrollView()
   let detailImage = NSImageView()
   let detailMeta = NSTextField(labelWithString: "")
