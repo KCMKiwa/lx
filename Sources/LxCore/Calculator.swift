@@ -30,6 +30,9 @@ public enum Calculator {
     "floor": { $0.rounded(.down) }, "ceil": { $0.rounded(.up) },
     "ln": { Foundation.log($0) }, "log": { Foundation.log10($0) },
     "sin": { Foundation.sin($0) }, "cos": { Foundation.cos($0) }, "tan": { Foundation.tan($0) },
+    "asin": { Foundation.asin($0) }, "acos": { Foundation.acos($0) },
+    "atan": { Foundation.atan($0) }, "arcsin": { Foundation.asin($0) },
+    "arccos": { Foundation.acos($0) }, "arctan": { Foundation.atan($0) },
   ]
 
   /// Recursive descent over the grammar, lowest precedence first:

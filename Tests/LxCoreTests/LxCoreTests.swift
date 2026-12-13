@@ -445,11 +445,14 @@ import Testing
     #expect(Calculator.evaluate("2*pi") == 2 * .pi)
     #expect(Calculator.evaluate("=pi") == .pi)
     #expect(Calculator.evaluate("= 3") == 3)
+    #expect(Calculator.evaluate("2*arcsin(1/3)") == 2 * asin(1.0 / 3))
+    #expect(Calculator.evaluate("atan(1)*4") == .pi)
   }
 
   @Test func ignoresNonComputations() {
     for query in [
       "", "3", "-3", "(3)", "pi", "1Password", "2+", "2 3", "1/0", "foo(2)", "1.2.3+1", "=",
+      "asin(2)",
     ] {
       #expect(Calculator.evaluate(query) == nil, "\(query)")
     }

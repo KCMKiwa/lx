@@ -4,8 +4,9 @@
 
 - Arithmetic shows its result as the first row; ↵ copies it. Supports
   `+ - * / % ^`, parentheses, `pi`, `e`,
-  `sqrt abs round floor ceil ln log sin cos tan`. A leading `=` forces it; ↑ on
-  `=` recalls past calculations.
+  `sqrt abs round floor ceil ln log sin cos tan asin acos atan` (also
+  `arcsin arccos arctan`). A leading `=` forces it; ↑ on `=` recalls past
+  calculations.
 - Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`, optionally
   after `=`; ↵ copies the number. Covers length, area, volume, mass,
   temperature, time, speed, data, energy, pressure and angle.
