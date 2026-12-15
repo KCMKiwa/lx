@@ -23,6 +23,10 @@ Accessibility the first time lx pastes, and Screen Recording for `ocr`. The
 panel uses [Iosevka Term](https://typeof.net/Iosevka/) if installed, else the
 system monospace font.
 
+To cut a release, run `just release 0.2.0` on a clean tree. It runs
+`just check`, sets the version in `Info.plist`, bumps the build number, commits
+and tags `v0.2.0`. It doesn't push.
+
 ## Usage
 
 | Key  | Action                                                   |

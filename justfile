@@ -21,6 +21,22 @@ install: build
     cp -R {{app}} ~/Applications/lx.app
     open ~/Applications/lx.app
 
+# Set the version, bump the build number, commit and tag, e.g. `just release 0.2.0`.
+release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "{{version}}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z" >&2; exit 1; }
+    [[ -z "$(git status --porcelain)" ]] || { echo "working tree not clean" >&2; exit 1; }
+    ! git rev-parse -q --verify "refs/tags/v{{version}}" >/dev/null || { echo "tag v{{version}} exists" >&2; exit 1; }
+    just check
+    build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Info.plist)
+    # sed, not PlistBuddy, which reindents the whole file.
+    sed -i '' -e "/CFBundleShortVersionString/{n;s|<string>.*</string>|<string>{{version}}</string>|;}" \
+        -e "/<key>CFBundleVersion</{n;s|<string>.*</string>|<string>$((build + 1))</string>|;}" Info.plist
+    git commit -qm "release {{version}}" Info.plist
+    git tag "v{{version}}"
+    echo "tagged v{{version}} (build $((build + 1)))"
+
 test:
     swift test
 
