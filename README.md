@@ -9,14 +9,19 @@ keeps the Mac awake, just a text-only panel in Iosevka Term.
 
 ## Install
 
+Requires macOS 26, Xcode 26 and [just](https://github.com/casey/just).
+
 ```sh
+git clone https://github.com/xrzks/lx && cd lx
 just install
 ```
 
 This builds a release binary, wraps it in `~/Applications/lx.app` (ad-hoc
-signed) and starts it. Requires Xcode 26 or newer and macOS 26 or newer. To use
-⌘Space, turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard
-Shortcuts → Spotlight.
+signed) and starts it. To use ⌘Space, turn off Spotlight's shortcut in System
+Settings → Keyboard → Keyboard Shortcuts → Spotlight. macOS asks for
+Accessibility the first time lx pastes, and Screen Recording for `ocr`. The
+panel uses [Iosevka Term](https://typeof.net/Iosevka/) if installed, else the
+system monospace font.
 
 ## Usage
 
@@ -30,10 +35,22 @@ Shortcuts → Spotlight.
 | ⌘1–9 | select the nth row; holding ⌘ shows the numbers          |
 | ↑ ↓  | move the selection; ↑ on an empty query recalls history  |
 
-Commands: `define`, `find`, `ai`, `translate`, `clipboard history`, `emoji`,
-`kill`, `timer`, `keep awake`, `ocr`, `lx settings`, `init config`, `quit lx`,
-your quicklinks and scripts. It also calculates and converts units and
-currencies. See [docs/behaviour.md](docs/behaviour.md) for details.
+Commands:
+
+- `define`: look up a word in Dictionary.app
+- `find`: search files with Spotlight
+- `ai`: ask DeepSeek, which can search the web
+- `translate`: translate text on-device
+- `clipboard history`: search and paste past clips
+- `emoji`: emoji and symbols by name
+- `kill`: quit running apps, or whatever listens on a port
+- `timer`: countdown in the menu bar
+- `keep awake`: keep the Mac from sleeping
+- `ocr`: copy the text in a screen region
+- `lx settings`, `init config`, `quit lx`, plus your quicklinks and scripts
+
+Typing `2^10`, `5 km to mi` or `100 usd to chf` calculates or converts. See
+[docs/behaviour.md](docs/behaviour.md) for details.
 
 ## Options
 
@@ -78,3 +95,15 @@ wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 gt = "Ghostty"
 d = "define"
 ```
+
+## Privacy
+
+Clipboard history and currency rates stay in `~/Library/Application Support/lx`.
+lx goes online only to fetch ECB exchange rates and for `ai`, which sends your
+questions and attached images to DeepSeek. `ai` needs `DEEPSEEK_API_KEY` in your
+login shell and is hidden without it.
+
+## Uninstall
+
+Quit lx (`quit lx`), then delete `~/Applications/lx.app`,
+`~/Library/Application Support/lx` and `~/.config/lx`.
