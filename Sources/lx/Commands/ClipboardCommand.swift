@@ -3,7 +3,7 @@ import LxCore
 
 /// `clipboard history`: search past clips with a preview beside them. ↵ pastes the
 /// entry into the frontmost app, ⌘↵ only copies it, ⌘P pins or unpins it, ⌘⌫ deletes it,
-/// ⇧⌘⌫ deletes every unpinned entry.
+/// ⇧⌘⌫ asks before deleting every unpinned entry.
 final class ClipboardCommand: ModeCommand {
   let id = "clipboard"
   let name = "clipboard history"
@@ -74,11 +74,41 @@ final class ClipboardCommand: ModeCommand {
         try? self?.store.delete(id: entry.id)
         return .refresh
       },
-      CommandAction(title: "clear unpinned", key: .shiftCommand("⌫")) { [weak self] in
-        try? self?.store.clear()
-        return .refresh
+      CommandAction(title: "clear unpinned", key: .shiftCommand("⌫")) { [store] in
+        .enter(ClearUnpinned(store: store), query: "")
       },
     ]
+  }
+
+  private final class ClearUnpinned: ModeCommand {
+    let id = "clipboard-clear"
+    let name = "clear unpinned"
+    let heading: String? = "clipboard › clear all unpinned clips?"
+    let prompt = ""
+    let placeholder = ""
+    let icon: NSImage? = nil
+    private let store: ClipboardStore
+
+    init(store: ClipboardStore) {
+      self.store = store
+    }
+
+    func output(for query: String) async -> Output {
+      .rows([
+        PanelRow(title: "cancel", hint: "⎋"),
+        PanelRow(title: "clear all unpinned clips", hint: "cannot be undone"),
+      ])
+    }
+
+    func submit(_ query: String, row: Int) -> Action {
+      guard row == 1 else { return .back }
+      do {
+        try store.clear()
+        return .back
+      } catch {
+        return .show("could not clear clipboard history: \(error)")
+      }
+    }
   }
 
   private func entry(_ row: Int) -> ClipEntry? {

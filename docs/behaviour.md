@@ -38,7 +38,7 @@
   query, like `en de Krankenhaus`. ↵ pastes, ⌘↵ copies. A language that isn't
   downloaded says so, and ↵ opens Language & Region to add it.
 - `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
-  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
+  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ asks before clearing unpinned clips. `/` searches.
 - `emoji [name]`: emoji and symbols matched by word prefix, symbol or code point
   (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code point.
 - `kill [name]`: running apps; ↵ quits, ⌘↵ force quits. `kill :3000` lists
@@ -83,6 +83,10 @@ Toggle recording in `lx settings` without deleting saved clips.
 
 lx keeps the newest 500 unpinned clips plus all pinned clips. The old
 `history_size` setting has no effect and does not turn recording on.
+
+⇧⌘⌫ or `clear unpinned` in the ⌘K menu opens a confirmation with `cancel`
+selected. Press ⎋ to go back, or select `clear all unpinned clips` and press ↵
+to delete every unpinned clip, even those outside the current search.
 
 Stores text, rich text, images and files in `~/Library/Application Support/lx`.
 Skips concealed or transient entries (password managers), text over 1 MB and

@@ -103,8 +103,8 @@ d = "define"
 ## Privacy
 
 Clipboard history is off by default. Turning it off stops recording but keeps
-saved clips. In `clipboard history`, ⇧⌘⌫ clears all unpinned clips; ⌘⌫ deletes
-the selected clip, even if pinned.
+saved clips. In `clipboard history`, ⇧⌘⌫ asks before clearing all unpinned
+clips. ⌘⌫ deletes the selected clip immediately, even if pinned.
 
 Clipboard history and currency rates stay in `~/Library/Application Support/lx`.
 lx goes online only to fetch ECB exchange rates and for `ai`, which sends your
