@@ -32,10 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       ).appendingPathComponent("lx")
       try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
       let db = try Database(path: support.appendingPathComponent("lx.db").path)
-      store = try ClipboardStore(
-        db: db, imageDir: support.appendingPathComponent("images"), limit: Config().historySize)
-      clipboard = ClipboardCommand(store: store)
+      store = try ClipboardStore(db: db, imageDir: support.appendingPathComponent("images"))
       settings = SettingsCommand(url: configURL)
+      clipboard = ClipboardCommand(
+        store: store, watcher: watcher, enable: settings.enableClipboardHistory)
       initConfig = InitConfigCommand(url: configURL)
       let timerCommand = TimerCommand(timers: timers)
       let ai = AICommand()
@@ -66,7 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     watcher.imageDir = store.imageDir
-    watcher.start()
 
     settings.launcher = launcher
     settings.onSave = { [weak self] in self?.applyConfig() }
@@ -117,8 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for alias in config.aliases where !launcher.canRun(alias.target, aliased: false) {
       problems.append("alias \(alias.keyword): no app or command named \(alias.target)")
     }
-    store.limit = config.historySize
-    try? store.trim()
+    watcher.isEnabled = config.clipboardHistory
+    launcher.refresh(clipboard)
 
     setLaunchAtLogin(config.launchAtLogin)
     guard !recording else { return }

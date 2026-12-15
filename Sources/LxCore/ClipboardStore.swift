@@ -55,6 +55,8 @@ public struct NewClip: Sendable {
 
 /// Clipboard history in SQLite, with images as PNG files next to the database.
 public final class ClipboardStore {
+  /// Pinned clips do not count towards this limit.
+  public static let limit = 500
   /// Characters of text loaded per entry for listing and searching.
   public static let previewLength = 2000
   /// Text, RTF or HTML larger than this many bytes is not kept: the text skips the clip,
@@ -65,14 +67,12 @@ public final class ClipboardStore {
 
   private let db: Database
   public let imageDir: URL
-  public var limit: Int
   /// The listed entries with their lowercased search text, until the next write.
   private var cache: [(entry: ClipEntry, haystack: String)]?
 
-  public init(db: Database, imageDir: URL, limit: Int) throws {
+  public init(db: Database, imageDir: URL) throws {
     self.db = db
     self.imageDir = imageDir
-    self.limit = limit
     try FileManager.default.createDirectory(at: imageDir, withIntermediateDirectories: true)
     try db.exec(
       """
@@ -91,6 +91,7 @@ public final class ClipboardStore {
         ts REAL NOT NULL
       )
       """)
+    try trim()
   }
 
   /// Stores a clip. A clip already in history moves to the top instead of duplicating.
@@ -182,6 +183,7 @@ public final class ClipboardStore {
   public func setPinned(id: Int64, _ pinned: Bool) throws {
     try db.run("UPDATE clips SET pinned = ? WHERE id = ?", [.int(pinned ? 1 : 0), .int(id)])
     cache = nil
+    if !pinned { try trim() }
   }
 
   public func delete(id: Int64) throws {
@@ -194,12 +196,12 @@ public final class ClipboardStore {
   }
 
   /// Drops the oldest unpinned entries beyond `limit`.
-  public func trim() throws {
+  private func trim() throws {
     try deleteRows(
       """
       WHERE pinned = 0 AND id NOT IN (
         SELECT id FROM clips WHERE pinned = 0 ORDER BY ts DESC LIMIT ?)
-      """, [.int(Int64(limit))])
+      """, [.int(Int64(Self.limit))])
   }
 
   private func deleteRows(_ whereClause: String, _ values: [Database.Value]) throws {

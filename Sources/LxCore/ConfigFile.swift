@@ -23,7 +23,7 @@ public struct ConfigFile: Equatable, Sendable {
     # lx settings. Changes apply within two seconds of saving.
 
     # launcher_hotkey = "cmd+space"
-    # history_size = 200
+    # clipboard_history = false
     # launch_at_login = true
     # icons = true
     # search_url = "https://duckduckgo.com/?q={query}"
@@ -105,13 +105,11 @@ public struct ConfigFile: Equatable, Sendable {
 
   public enum Value: Equatable, Sendable {
     case string(String)
-    case int(Int)
     case bool(Bool)
 
     var toml: String {
       switch self {
       case .string(let s): "\"\(s)\""
-      case .int(let n): String(n)
       case .bool(let b): String(b)
       }
     }

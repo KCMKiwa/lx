@@ -97,7 +97,7 @@ differ.
 ## Clipboard history
 
 - **clip** or **entry**: one recorded copy: text, rich text, image or files.
-- **pinned**: kept forever, outside `history_size`.
+- **pinned**: kept until deleted or unpinned, outside the 500-clip limit.
 - **concealed** / **transient**: clips marked so by password managers; never
   recorded.
 

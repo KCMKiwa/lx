@@ -3,7 +3,7 @@ import Foundation
 /// User settings read from `config.toml`.
 public struct Config: Equatable, Sendable {
   public var launcherHotkey = "cmd+space"
-  public var historySize = 200
+  public var clipboardHistory = false
   public var launchAtLogin = true
   public var icons = true
   /// Where "search the web" goes, with `{query}`; empty turns the row off.
@@ -35,7 +35,7 @@ public struct Config: Equatable, Sendable {
     return try parse(text)
   }
 
-  /// Parses the TOML subset lx uses: `key = "string" | integer | bool`, `#` comments, a
+  /// Parses the TOML subset lx uses: `key = "string" | bool`, `#` comments, a
   /// `[quicklinks]` table of `keyword = "url"`, `[hotkeys]` and `[panel_hotkeys]` tables of
   /// `"keys" = "target"` and an `[aliases]` table of `keyword = "target"`.
   public static func parse(_ text: String) throws -> Config {
@@ -126,11 +126,12 @@ public struct Config: Equatable, Sendable {
       }
       switch key {
       case "launcher_hotkey": config.launcherHotkey = try string(value, key, lineNo)
+      case "clipboard_history": config.clipboardHistory = try bool(value, key, lineNo)
       case "history_size":
+        // Accept old configs without treating a size as consent to record.
         guard let n = Int(value), n > 0 else {
           throw ConfigError.syntax(line: lineNo, "history_size must be a positive integer")
         }
-        config.historySize = n
       case "launch_at_login": config.launchAtLogin = try bool(value, key, lineNo)
       case "icons": config.icons = try bool(value, key, lineNo)
       case "search_url":

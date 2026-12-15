@@ -45,7 +45,7 @@ Commands:
 - `find`: search files with Spotlight
 - `ai`: ask DeepSeek, which can search the web
 - `translate`: translate text on-device
-- `clipboard history`: search and paste past clips
+- `clipboard history`: search and paste past clips (↵ to enable on first use)
 - `emoji`: emoji and symbols by name
 - `kill`: quit running apps, or whatever listens on a port
 - `timer`: countdown in the menu bar
@@ -62,23 +62,23 @@ Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`). Edit
 them in the launcher with `lx settings`, which writes the file for you, or by
 hand. Problems show as the first launcher row.
 
-| Key                | Default         | Description                                 |
-| ------------------ | --------------- | ------------------------------------------- |
-| `launcher_hotkey`  | `"cmd+space"`   | hotkey for the launcher                     |
-| `history_size`     | `200`           | unpinned clipboard entries to keep          |
-| `launch_at_login`  | `true`          | start lx when you log in                    |
-| `icons`            | `true`          | show app icons in the launcher              |
-| `search_url`       | DuckDuckGo      | URL for "search the web", `""` turns it off |
-| `[quicklinks]`     | none            | `keyword = "url"` entries, see Examples     |
-| `[hotkeys]`        | none            | `"hotkey" = "app or command"` entries       |
-| `[panel_hotkeys]`  | none            | the same, but only while the panel is open  |
-| `[aliases]`        | none            | `keyword = "app or command"` entries        |
+| Key                 | Default       | Description                                 |
+| ------------------- | ------------- | ------------------------------------------- |
+| `launcher_hotkey`   | `"cmd+space"` | hotkey for the launcher                     |
+| `clipboard_history` | `false`       | save the last 500 unpinned clips locally    |
+| `launch_at_login`   | `true`        | start lx when you log in                    |
+| `icons`             | `true`        | show app icons in the launcher              |
+| `search_url`        | DuckDuckGo    | URL for "search the web", `""` turns it off |
+| `[quicklinks]`      | none          | `keyword = "url"` entries, see Examples     |
+| `[hotkeys]`         | none          | `"hotkey" = "app or command"` entries       |
+| `[panel_hotkeys]`   | none          | the same, but only while the panel is open  |
+| `[aliases]`         | none          | `keyword = "app or command"` entries        |
 
 ## Examples
 
 ```toml
 launcher_hotkey = "opt+space"
-history_size = 500
+clipboard_history = true
 icons = false
 search_url = "https://www.google.com/search?q={query}"
 
@@ -101,6 +101,10 @@ d = "define"
 ```
 
 ## Privacy
+
+Clipboard history is off by default. Turning it off stops recording but keeps
+saved clips. In `clipboard history`, ⇧⌘⌫ clears all unpinned clips; ⌘⌫ deletes
+the selected clip, even if pinned.
 
 Clipboard history and currency rates stay in `~/Library/Application Support/lx`.
 lx goes online only to fetch ECB exchange rates and for `ai`, which sends your

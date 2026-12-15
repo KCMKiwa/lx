@@ -298,18 +298,6 @@ final class SettingsCommand: ModeCommand {
           }
         }
       }
-    case .number:
-      return SettingEditor(
-        prompt: "settings › \(setting.title) ›", placeholder: "number of entries",
-        about: setting.about
-      ) { [weak self] text in
-        guard let self else { return [] }
-        let value = text.trimmingCharacters(in: .whitespaces)
-        guard let n = Int(value) else {
-          return [Self.note(value.isEmpty ? "type a number" : "not a whole number")]
-        }
-        return [self.saveChoice("keep \(n) entries") { $0.set(setting.key, .int(n)) }]
-      }
     case .url:
       return SettingEditor(
         prompt: "settings › \(setting.title) ›",
@@ -517,6 +505,10 @@ final class SettingsCommand: ModeCommand {
 
   // MARK: - Saving
 
+  func enableClipboardHistory() -> Action {
+    commit { $0.set("clipboard_history", .bool(true)) }.map(Action.show) ?? .stay
+  }
+
   /// A row whose ↵ saves `edit`, or says why the file would not take it.
   private func saveChoice(
     _ title: String, hint: String = "", edit: @escaping (inout ConfigFile) -> Void
@@ -578,7 +570,6 @@ private struct Setting {
   enum Kind {
     case hotkey(KeyPath<Config, String>)
     case toggle(KeyPath<Config, Bool>)
-    case number(KeyPath<Config, Int>)
     case url(KeyPath<Config, String>)
   }
 
@@ -592,7 +583,6 @@ private struct Setting {
     switch kind {
     case .hotkey(let p), .url(let p): config[keyPath: p]
     case .toggle(let p): String(config[keyPath: p])
-    case .number(let p): String(config[keyPath: p])
     }
   }
 
@@ -601,7 +591,6 @@ private struct Setting {
     switch kind {
     case .hotkey(let p): (try? Hotkey.parse(config[keyPath: p]))?.symbols ?? config[keyPath: p]
     case .toggle(let p): config[keyPath: p] ? "on" : "off"
-    case .number(let p): String(config[keyPath: p])
     case .url(let p):
       config[keyPath: p].isEmpty
         ? "off" : Quicklink.expand(config[keyPath: p], query: "")?.host() ?? config[keyPath: p]
@@ -619,8 +608,9 @@ private struct Setting {
       key: "launch_at_login", title: "launch at login", kind: .toggle(\.launchAtLogin),
       about: "Starts lx when you log in."),
     Setting(
-      key: "history_size", title: "clipboard history size", kind: .number(\.historySize),
-      about: "How many clipboard entries to keep. Pinned entries do not count and never age out."),
+      key: "clipboard_history", title: "clipboard history", kind: .toggle(\.clipboardHistory),
+      about: "Saves the last \(ClipboardStore.limit) unpinned clips on this Mac. "
+        + "Turning it off stops recording without deleting saved clips."),
     Setting(
       key: "search_url", title: "web search", kind: .url(\.searchURL),
       about: "Where “search the web for …” goes, with {query} where the query goes. "

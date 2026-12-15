@@ -76,6 +76,14 @@ with Homebrew and `~/.local/bin` on `PATH`, killed after 10 seconds. Comments
 
 ## Clipboard history
 
+Recording is off by default. When history is empty and recording is off,
+`clipboard history` offers “Press ↵ to enable clipboard history”. ↵ saves
+`clipboard_history = true` in `config.toml` and starts recording new copies.
+Toggle recording in `lx settings` without deleting saved clips.
+
+lx keeps the newest 500 unpinned clips plus all pinned clips. The old
+`history_size` setting has no effect and does not turn recording on.
+
 Stores text, rich text, images and files in `~/Library/Application Support/lx`.
 Skips concealed or transient entries (password managers), text over 1 MB and
 images over 20 MB.
