@@ -37,5 +37,7 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           swift --version
-      - name: Test
-        run: swift test
+      # The tests link against the macOS 26 Swift runtime, which macos-15 lacks, so this
+      # job builds them; run `just test` on a Mac with macOS 26.
+      - name: Build with tests
+        run: swift build --build-tests
