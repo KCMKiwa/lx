@@ -11,10 +11,19 @@ public sealed class ConfigFile : IEquatable<ConfigFile>
 
     public IReadOnlyList<string> Lines => lines;
 
+    /// <summary>
+    /// The file's line break, kept when it is written back: <c>\r\n</c> when its first line ends
+    /// that way, as Windows editors write it, else <c>\n</c>.
+    /// </summary>
+    public string LineEnding { get; }
+
     public ConfigFile(string text, Platform? platform = null)
     {
         this.platform = platform;
-        lines = text.Length == 0 ? [] : [.. text.Split('\n')];
+        int firstBreak = text.IndexOf('\n');
+        LineEnding = firstBreak > 0 && text[firstBreak - 1] == '\r' ? "\r\n" : "\n";
+        // Split on \n and drop the \r of each \r\n, so no \r ends up in a key or value.
+        lines = text.Length == 0 ? [] : [.. text.Split('\n').Select(l => l.EndsWith('\r') ? l[..^1] : l)];
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
     }
 
@@ -31,7 +40,8 @@ public sealed class ConfigFile : IEquatable<ConfigFile>
         }
     }
 
-    public string Text => lines.Count == 0 ? "" : string.Join("\n", lines) + "\n";
+    /// <summary>The file's text, with its own line breaks.</summary>
+    public string Text => lines.Count == 0 ? "" : string.Join(LineEnding, lines) + LineEnding;
 
     /// <summary>
     /// What <c>init config</c> writes: the clipboard and settings hotkeys, and every other option
@@ -146,9 +156,14 @@ public sealed class ConfigFile : IEquatable<ConfigFile>
         if (target is { } t)
         {
             lines[t] = line;
-            if (replacing != null && replacing != key && EntryIndex(table, key) is { } dup && dup != t)
+            if (replacing != null && replacing != key && Body(table) is { } body)
             {
-                lines.RemoveAt(dup);
+                for (int i = body.Lower; i < body.Upper; i++)
+                {
+                    if (i == t || KeyOf(lines[i]) != key) continue;
+                    lines.RemoveAt(i);
+                    break;
+                }
             }
             return;
         }
@@ -234,7 +249,7 @@ public sealed class ConfigFile : IEquatable<ConfigFile>
     {
         var trimmed = SwiftText.Trim(line);
         if (trimmed.StartsWith('#') || trimmed.StartsWith('[')) return null;
-        int eq = trimmed.IndexOf('=');
+        int eq = Config.Assignment(trimmed);
         if (eq < 0) return null;
         var key = SwiftText.Trim(trimmed[..eq]);
         return SwiftText.Count(key) >= 2 && key.StartsWith('"') && key.EndsWith('"') ? key[1..^1] : key;
@@ -254,7 +269,8 @@ public sealed class ConfigFile : IEquatable<ConfigFile>
         key.Length > 0 && key.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-')
             ? key : $"\"{key}\"";
 
-    public bool Equals(ConfigFile? other) => other != null && lines.SequenceEqual(other.lines);
+    public bool Equals(ConfigFile? other) =>
+        other != null && LineEnding == other.LineEnding && lines.SequenceEqual(other.lines);
 
     public override bool Equals(object? obj) => Equals(obj as ConfigFile);
 

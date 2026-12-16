@@ -503,6 +503,17 @@ public class ScriptTests
         Assert.Equal(ScriptMode.Run, ScriptIndex.ParseHeader("-- lx.mode: run").Mode);
     }
 
+    // Windows only: scripts saved with \r\n line breaks.
+
+    [Fact]
+    public void ReadsCRLFHeaders()
+    {
+        var header = ScriptIndex.ParseHeader("@echo off\r\n:: x\r\n# lx.name: Say Hello\r\n# lx.mode: list\r\necho hi\r\n");
+        Assert.Equal("Say Hello", header.Name);
+        Assert.Equal(ScriptMode.List, header.Mode);
+        Assert.Equal(ScriptMode.List, ScriptIndex.ParseHeader("// lx.mode: list\r").Mode);
+    }
+
     [Fact]
     public void IgnoresHeadersPastTenLinesAndOutsideComments()
     {
@@ -752,6 +763,14 @@ public class CountdownTests
         Assert.Equal(new TimerSpec(5400, ""), Countdown.Parse("1h30"));
         Assert.Equal(new TimerSpec(90, ""), Countdown.Parse("1m 30"));
         Assert.Equal(new TimerSpec(45, ""), Countdown.Parse("45S"));
+    }
+
+    [Fact]
+    public void RejectsDurationsTooLongToCount()
+    {
+        Assert.Equal(new TimerSpec(3_600_000_000, ""), Countdown.Parse("1000000h"));
+        Assert.Null(Countdown.Parse("99999999999999999999h tea"));
+        Assert.Null(Countdown.Parse(new string('9', 400)));
     }
 
     [Fact]

@@ -131,6 +131,25 @@ public class ConfigTests
     }
 
     [Fact]
+    public void ParsesAQuotedKeyWithAnEqualsSign()
+    {
+        var config = Parse("[hotkeys]\n\"cmd+=\" = \"Calculator\"  # zoom");
+        Assert.Equal([new HotkeyBinding("cmd+=", "Calculator")], config.Hotkeys);
+    }
+
+    // Windows only: config files saved with \r\n.
+
+    [Fact]
+    public void CountsCRLFLinesOnce()
+    {
+        var config = Parse("icons = false\r\n\r\n[hotkeys]\r\n\"opt+t\" = \"Ghostty\"\r\n");
+        Assert.False(config.Icons);
+        Assert.Equal([new HotkeyBinding("opt+t", "Ghostty")], config.Hotkeys);
+        Assert.Equal(new ConfigError(3, "unknown key nope"),
+            Assert.Throws<ConfigError>(() => Parse("icons = false\r\n\r\nnope = 1\r\n")));
+    }
+
+    [Fact]
     public void ParsesAliases()
     {
         var config = Parse(
@@ -334,6 +353,66 @@ public class ConfigFileTests
     }
 
     [Fact]
+    public void EditsAHotkeyOnTheEqualsKey()
+    {
+        var file = new ConfigFile("[hotkeys]\n", Platform.Mac);
+        file.SetEntry("hotkeys", "cmd+=", "Calculator");
+        file.SetEntry("hotkeys", "cmd+=", "define");
+        Assert.Equal("[hotkeys]\n\"cmd+=\" = \"define\"\n", file.Text);
+        Assert.Equal([new HotkeyBinding("cmd+=", "define")], file.Parse().Hotkeys);
+        file.RemoveEntry("hotkeys", "cmd+=");
+        Assert.Empty(file.Parse().Hotkeys);
+    }
+
+    [Fact]
+    public void RenamingOntoALaterEntryReplacesIt()
+    {
+        var file = new ConfigFile("[aliases]\ngt = \"Ghostty\"\nsf = \"Safari\"\n", Platform.Mac);
+        file.SetEntry("aliases", "sf", "Ghostty", replacing: "gt");
+        Assert.Equal("[aliases]\nsf = \"Ghostty\"\n", file.Text);
+        Assert.Equal([new Alias("sf", "Ghostty")], file.Parse().Aliases);
+    }
+
+    // Windows only: a \r\n file is read without \r in keys or values and written back with \r\n.
+
+    [Fact]
+    public void KeepsCRLFLineEndings()
+    {
+        var file = new ConfigFile("# mine\r\nicons = false\r\n\r\n[quicklinks]\r\ngh = \"https://github.com\"\r\n", Platform.Mac);
+        Assert.Equal("\r\n", file.LineEnding);
+        Assert.DoesNotContain(file.Lines, l => l.Contains('\r'));
+        Assert.Equal([new Quicklink("gh", "https://github.com")], file.Parse().Quicklinks);
+        file.Set("icons", new ConfigFile.Value.Bool(true));
+        file.SetEntry("quicklinks", "gh", "https://github.com/search?q={query}");
+        Assert.Equal(
+            "# mine\r\nicons = true\r\n\r\n[quicklinks]\r\ngh = \"https://github.com/search?q={query}\"\r\n",
+            file.Text);
+        Assert.True(file.Parse().Icons);
+
+        var path = Path.Combine(Path.GetTempPath(), $"lx-{Guid.NewGuid()}", "config.toml");
+        try
+        {
+            file.Save(path);
+            Assert.Equal(file.Text, File.ReadAllText(path));
+            Assert.Equal(file, ConfigFile.Load(path, Platform.Mac));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void KeepsLFLineEndings()
+    {
+        var file = new ConfigFile("icons = false\n", Platform.Mac);
+        Assert.Equal("\n", file.LineEnding);
+        file.Set("clipboard_history", new ConfigFile.Value.Bool(true));
+        Assert.Equal("icons = false\nclipboard_history = true\n", file.Text);
+        Assert.Equal("\n", new ConfigFile("", Platform.Mac).LineEnding);
+    }
+
+    [Fact]
     public void RefusesToSaveWhatDoesNotParse()
     {
         var file = new ConfigFile("", Platform.Mac);
@@ -356,5 +435,19 @@ public class HotkeyTextTests
         Assert.Equal("ctrl+return", Hotkey.Parse("ctrl+enter", Platform.Mac).Text);
         Assert.Equal(Hotkey.Parse("ctrl+opt+f12", Platform.Mac),
             Hotkey.Parse(Hotkey.Parse("ctrl+opt+f12", Platform.Mac).Text, Platform.Mac));
+    }
+
+    // Windows only: modifiers as words in Windows order, not the Mac's glyphs.
+
+    [Fact]
+    public void DisplaysAsWindowsDoes()
+    {
+        Assert.Equal("Alt+Space", Hotkey.Parse("alt+space", Platform.Windows).Display(Platform.Windows));
+        Assert.Equal("Ctrl+Shift+V", Hotkey.Parse("shift+cmd+v", Platform.Windows).Display(Platform.Windows));
+        Assert.Equal("Ctrl+Alt+Shift+Win+K", Hotkey.Parse("win+shift+opt+ctrl+k", Platform.Windows).Display(Platform.Windows));
+        Assert.Equal("Ctrl+Enter", Hotkey.Parse("ctrl+return", Platform.Windows).Display(Platform.Windows));
+        Assert.Equal("Win+F12", Hotkey.Parse("win+f12", Platform.Windows).Display(Platform.Windows));
+        Assert.Equal("⇧⌘V", Hotkey.Parse("shift+cmd+v", Platform.Mac).Display(Platform.Mac));
+        Assert.Equal("⊞Space", Hotkey.Parse("win+space", Platform.Windows).Symbols);
     }
 }

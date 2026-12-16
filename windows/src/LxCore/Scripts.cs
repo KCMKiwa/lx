@@ -75,7 +75,8 @@ public static class ScriptIndex
         var mode = ScriptMode.Run;
         foreach (var raw in text.Split('\n').Take(10))
         {
-            var line = SwiftText.Trim(raw);
+            // A script saved with \r\n line breaks keeps the \r, which is no blank to Trim.
+            var line = SwiftText.Trim(raw.EndsWith('\r') ? raw[..^1] : raw);
             var leader = new[] { "#", "//", "--" }.FirstOrDefault(l => line.StartsWith(l, StringComparison.Ordinal));
             if (leader == null) continue;
             line = line[leader.Length..].TrimStart(' ', '\t');

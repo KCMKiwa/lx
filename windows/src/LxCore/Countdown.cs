@@ -6,7 +6,7 @@ namespace Lx.Core;
 /// <param name="Seconds">For an alarm, the seconds left as of parsing.</param>
 /// <param name="Label">The text after the duration or time.</param>
 /// <param name="Until">When an alarm goes off; null for a plain timer.</param>
-public sealed record TimerSpec(int Seconds, string Label, DateTimeOffset? Until = null);
+public sealed record TimerSpec(long Seconds, string Label, DateTimeOffset? Until = null);
 
 public static class Countdown
 {
@@ -21,7 +21,7 @@ public static class Countdown
     /// Reads a duration from the start of <paramref name="text"/> and takes the rest as the label:
     /// <c>10m tea</c>, <c>1h30m</c>, <c>1h 30m</c>, <c>10 min</c>, <c>1.5h</c>. A bare number means
     /// minutes, or the next smaller unit after one, so <c>1h30</c> and <c>1m 30</c> work too. null
-    /// without a duration of at least 1s. A time of day instead, like <c>14:30</c>, <c>2pm</c>,
+    /// without a duration of at least 1s, or with one of 1e15 s (31 million years) or more. A time of day instead, like <c>14:30</c>, <c>2pm</c>,
     /// <c>2:30 pm</c> or <c>at 7am</c>, makes an alarm for its next occurrence after
     /// <paramref name="now"/> in <paramref name="timeZone"/> (the local one by default).
     /// </summary>
@@ -48,14 +48,16 @@ public static class Countdown
             total += seconds;
             index += used;
         }
-        int rounded = (int)Math.Round(total, MidpointRounding.AwayFromZero);
+        // Past 2^53 a double no longer counts whole seconds (and Swift's Int(_:) would trap).
+        if (!(total < 1e15)) return null;
+        long rounded = (long)Math.Round(total, MidpointRounding.AwayFromZero);
         if (index == 0 || rounded < 1) return null;
         var label = index < words.Count ? SwiftText.Trim(text[words[index].Start..]) : "";
         return new TimerSpec(rounded, label);
     }
 
     /// <summary>A duration as typed, like <c>1h 30m</c> or <c>45s</c>.</summary>
-    public static string Format(int seconds)
+    public static string Format(long seconds)
     {
         var parts = new[] { (seconds / 3600, "h"), (seconds % 3600 / 60, "m"), (seconds % 60, "s") }
             .Where(p => p.Item1 > 0).Select(p => $"{p.Item1}{p.Item2}").ToList();
@@ -70,9 +72,9 @@ public static class Countdown
     }
 
     /// <summary>Time left on a clock, like <c>4:05</c> or <c>1:02:03</c>; never negative.</summary>
-    public static string Clock(int seconds)
+    public static string Clock(long seconds)
     {
-        int s = Math.Max(0, seconds);
+        long s = Math.Max(0, seconds);
         var (h, m, rest) = (s / 3600, s % 3600 / 60, s % 60);
         return h > 0 ? $"{h}:{m:00}:{rest:00}" : $"{m}:{rest:00}";
     }
@@ -92,7 +94,7 @@ public static class Countdown
         if (TimeOfDay(word) is not var (hour, minute)) return null;
         var until = NextDate(now, hour, minute, zone);
         var label = index < words.Count ? SwiftText.Trim(text[words[index].Start..]) : "";
-        var seconds = (int)Math.Ceiling((until - now).TotalSeconds);
+        var seconds = (long)Math.Ceiling((until - now).TotalSeconds);
         return new TimerSpec(seconds, label, until);
     }
 

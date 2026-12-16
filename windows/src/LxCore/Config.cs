@@ -76,7 +76,8 @@ public sealed class Config : IEquatable<Config>
         string? table = null;
         var seenTables = new HashSet<string>();
         var bound = new Dictionary<Hotkey, string>();
-        var lines = SwiftText.SplitNewlineSet(text);
+        // A \r\n is one line break, so line numbers stay right in a Windows file.
+        var lines = SwiftText.SplitNewlineSet(text.Replace("\r\n", "\n"));
         for (int index = 0; index < lines.Length; index++)
         {
             var line = SwiftText.Trim(StripComment(lines[index]));
@@ -96,7 +97,7 @@ public sealed class Config : IEquatable<Config>
                 table = name;
                 continue;
             }
-            int eq = line.IndexOf('=');
+            int eq = Assignment(line);
             if (eq < 0) throw new ConfigError(lineNo, "expected key = value");
             var key = SwiftText.Trim(line[..eq]);
             var value = SwiftText.Trim(line[(eq + 1)..]);
@@ -215,6 +216,21 @@ public sealed class Config : IEquatable<Config>
             throw new ConfigError(line, $"{key} must be a quoted string");
         }
         return value[1..^1];
+    }
+
+    /// <summary>
+    /// The index of the <c>=</c> of a <c>key = value</c> line, after the closing quote of a quoted
+    /// key, so the <c>=</c> in <c>"cmd+=" = "x"</c> stays part of the key; -1 when there is none.
+    /// </summary>
+    internal static int Assignment(string line)
+    {
+        int start = 0;
+        if (line.StartsWith('"'))
+        {
+            int close = line.IndexOf('"', 1);
+            if (close >= 0) start = close;
+        }
+        return line.IndexOf('=', start);
     }
 
     /// <summary>A bare key, or a quoted one without its quotes.</summary>

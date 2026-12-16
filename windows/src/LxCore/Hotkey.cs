@@ -93,6 +93,33 @@ public readonly record struct Hotkey(uint KeyCode, uint Modifiers)
         }
     }
 
+    /// <summary>
+    /// How the platform shows it: <see cref="Symbols"/> on the Mac (<c>⇧⌘V</c>); on Windows the
+    /// modifiers as words in Windows order, like <c>Ctrl+Shift+V</c> or <c>Alt+Space</c>, since the
+    /// Mac's glyphs mean nothing there.
+    /// </summary>
+    public string Display(Platform? platform = null)
+    {
+        if ((platform ?? Platforms.Current) != Platform.Windows) return Symbols;
+        var parts = new List<string>();
+        // cmd only comes from a Mac-style parse; Windows reads it as ctrl.
+        if ((Modifiers & (Control | Command)) != 0) parts.Add("Ctrl");
+        if ((Modifiers & Option) != 0) parts.Add("Alt");
+        if ((Modifiers & Shift) != 0) parts.Add("Shift");
+        if ((Modifiers & Win) != 0) parts.Add("Win");
+        var key = Name(KeyCode) ?? "?";
+        parts.Add(key switch
+        {
+            "space" => "Space",
+            "return" => "Enter",
+            "tab" => "Tab",
+            "escape" => "Esc",
+            "delete" => "Backspace",
+            _ => key.ToUpperInvariant(),
+        });
+        return string.Join("+", parts);
+    }
+
     /// <summary>The canonical name of a key code, e.g. "space" for 0x31; null for keys lx cannot bind.</summary>
     public static string? Name(uint keyCode)
     {
