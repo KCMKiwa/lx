@@ -1,8 +1,9 @@
 # lx
 
-`lx` is a keyboard launcher for macOS. Open apps, files and quicklinks, run your
-scripts, dig through clipboard history, look up or translate words, grab emoji,
-copy text off the screen, or ask an AI that can search the web.
+`lx` is a keyboard launcher for macOS and Windows. Open apps, files and
+quicklinks, run your scripts, dig through clipboard history, look up or
+translate words, grab emoji, copy text off the screen, or ask an AI that can
+search the web.
 
 It stays out of sight: no Dock icon, no menu bar icon unless a timer runs or it
 keeps the Mac awake, just a text-only panel in Iosevka Term.
@@ -26,6 +27,24 @@ system monospace font.
 To cut a release, run `just release 0.2.0` on a clean tree. It runs
 `just check`, sets the version in `Info.plist`, bumps the build number, commits
 and tags `v0.2.0`. It doesn't push.
+
+### Windows
+
+Requires Windows 10 1903 or later (or Windows 11) and the
+[.NET 8 SDK](https://dot.net).
+
+```powershell
+git clone https://github.com/xrzks/lx
+cd lx\windows
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+This publishes a self-contained `lx.exe` to `%LOCALAPPDATA%\Programs\lx`,
+stops a running lx and starts the new one. Or download the `lx-windows-x64`
+artifact of a CI run. The default hotkey is Alt+Space; in the shortcuts below, ⌘
+means Ctrl and ⌥ means Alt. The panel uses Iosevka Term if installed, else
+Consolas. See [docs/behaviour.md](docs/behaviour.md#windows) for the other
+differences.
 
 ## Usage
 

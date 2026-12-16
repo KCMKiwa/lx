@@ -6,7 +6,8 @@ Mac originals; the C# port keeps their names, algorithms, constants and tables.
 ## Solution
 
 - `Lx.sln` — the solution: LxCore, Lx and LxCore.Tests.
-- `.gitignore` — build output (`bin/`, `obj/`).
+- `.gitignore` — build output (`bin/`, `obj/`, `out/`).
+- `install.ps1` — publishes `lx.exe` and installs it to `%LOCALAPPDATA%\Programs\lx`; ← `just install`.
 - `tools/unicode_symbols.py` — generates `src/LxCore/Resources/UnicodeSymbols.txt` from the Unicode Character Database (Ubuntu's `unicode-data`).
 
 ## src/LxCore (net8.0, namespace `Lx.Core`, no Windows dependencies)
@@ -53,6 +54,7 @@ Mac originals; the C# port keeps their names, algorithms, constants and tables.
 Namespace `Lx`. Built on Linux, run on Windows 10/11. ⌘ is Ctrl throughout, ⌥ is Alt.
 
 - `src/Lx/Lx.csproj` — the Windows app, `lx.exe`; references LxCore, System.Data.OleDb (Windows Search) and ZXing.Net (QR codes); ← `Package.swift` target `lx`.
+- `src/Lx/lx.ico` — the app icon, rendered from `assets/AppIcon.icon` at 16–256 px.
 - `src/Lx/app.manifest` — per-monitor (v2) DPI awareness, Windows 10 and later.
 - `src/Lx/App.xaml` — application markup: no main window, explicit shutdown.
 - `src/Lx/App.xaml.cs` — `App`: single instance (a second start opens the panel), notification registration, unhandled-error logging, quit; ← the `MainActor.assumeIsolated` block of `main.swift`.

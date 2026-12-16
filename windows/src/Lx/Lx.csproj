@@ -13,6 +13,10 @@
     <Nullable>enable</Nullable>
     <LangVersion>12</LangVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Rendered from assets/AppIcon.icon (background, cursor and lx), 16 to 256 px. -->
+    <ApplicationIcon>lx.ico</ApplicationIcon>
+    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- WFAC010 asks Windows Forms apps to set their DPI mode in code; lx is a WPF app, and WPF
          takes per-monitor DPI awareness from the manifest. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
