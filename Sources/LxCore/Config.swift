@@ -60,7 +60,7 @@ public struct Config: Equatable, Sendable {
         table = name
         continue
       }
-      guard let eq = line.firstIndex(of: "=") else {
+      guard let eq = assignment(in: line) else {
         throw ConfigError.syntax(line: lineNo, "expected key = value")
       }
       let key = line[..<eq].trimmingCharacters(in: .whitespaces)
@@ -152,6 +152,14 @@ public struct Config: Equatable, Sendable {
       throw ConfigError.syntax(line: line, "\(key) must be a quoted string")
     }
     return String(value.dropFirst().dropLast())
+  }
+
+  /// The `=` of a `key = value` line, after the closing quote of a quoted key, so the `=`
+  /// in `"cmd+=" = "x"` stays part of the key.
+  static func assignment(in line: String) -> String.Index? {
+    var start = line.startIndex
+    if line.hasPrefix("\""), let close = line.dropFirst().firstIndex(of: "\"") { start = close }
+    return line[start...].firstIndex(of: "=")
   }
 
   /// A bare key, or a quoted one without its quotes.

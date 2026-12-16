@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: dotnet build windows/Lx.sln -c Release
+      - name: Test
+        run: dotnet test windows/Lx.sln -c Release --no-build
+      - name: Publish
+        run: >-
+          dotnet publish windows/src/Lx/Lx.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lx-windows-x64
+          path: out/lx.exe
+          if-no-files-found: error
+
+  macos:
+    # Package.swift needs Swift 6.2 and the macOS 26 SDK.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          swift --version
+      # The tests link against the macOS 26 Swift runtime, which macos-15 lacks, so this
+      # job builds them; run `just test` on a Mac with macOS 26.
+      - name: Build with tests
+        run: swift build --build-tests

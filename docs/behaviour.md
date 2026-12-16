@@ -121,3 +121,34 @@ Add a command by conforming to `Command` (or `ModeCommand` for its own prompt)
 in `Sources/lx/Commands` and listing it in `builtInCommands`. Inline results
 like the calculator conform to `Inline` and go in `builtInInlines`. Extensions
 return an `Action` or `Output`; the launcher renders it.
+
+## Windows
+
+The Windows port (`windows/`) behaves the same except:
+
+- ⌘ in shortcuts is Ctrl, ⌥ is Alt. `launcher_hotkey` defaults to
+  `alt+space`. In hotkeys `cmd` is an alias of `ctrl`, `alt` of `opt`, and
+  `win` adds the Windows key.
+- `define`: English only, from dictionaryapi.dev.
+- `find`: Windows Search's index; without it, walks the home folder. ⌘R shows
+  the file in Explorer.
+- `translate`: online with Google Translate.
+- `kill`: ↵ closes the app's windows (`WM_CLOSE`), ⌘↵ ends the process. On a
+  port, ↵ runs `taskkill`, ⌘↵ ends the process at once.
+- `timer`: the tray counts down the soonest as a badge; done timers are Windows
+  notifications, shown even if lx quit.
+- `keep awake`: keeps the PC from sleeping while lx runs and sets the power
+  plan's lid-close action to do nothing; turning it off restores the plan's
+  action. Needs no administrator. A restarted lx takes it up again.
+- `ocr`: Windows OCR, which needs an OCR language installed (Settings → Time &
+  language → Language & region); QR codes are read with ZXing.
+- No Accessibility or Screen Recording permissions.
+- Scripts: files whose extension is in `PATHEXT` run by themselves, `.ps1` via
+  PowerShell, `.py` via `py` (or `python`), Windows Script Host files via
+  `cscript`.
+- Config is `%USERPROFILE%\.config\lx\config.toml`; data, clipboard history
+  and the log live in `%LOCALAPPDATA%\lx`.
+- `launch_at_login` uses the current user's `Run` key
+  (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+- The panel has DWM's acrylic backdrop on Windows 11 22H2 and later, a solid
+  background on older versions.

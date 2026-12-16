@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows app, lx.exe: the WPF panel, global hotkeys, toast and tray; ports Sources/lx. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>lx</AssemblyName>
+    <RootNamespace>Lx</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Rendered from assets/AppIcon.icon (background, cursor and lx), 16 to 256 px. -->
+    <ApplicationIcon>lx.ico</ApplicationIcon>
+    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- WFAC010 asks Windows Forms apps to set their DPI mode in code; lx is a WPF app, and WPF
+         takes per-monitor DPI awareness from the manifest. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Windows Forms is only here for the tray icon; its names (Panel, Application, Icon) would
+         clash with WPF's and lx's own. -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <!-- WPF leaves System.IO out of the implicit usings for its Shapes.Path; lx draws no shapes. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LxCore\LxCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- find asks Windows Search's index over OLE DB. -->
+    <PackageReference Include="System.Data.OleDb" Version="8.0.1" />
+    <!-- ocr reads QR codes, as Vision does on the Mac. -->
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+  </ItemGroup>
+
+</Project>

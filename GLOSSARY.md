@@ -34,6 +34,13 @@ differ.
 - **problem row**: the first launcher row, showing a broken config.
 - **collapse**: the panel shrinking to just the query line when there is nothing
   to show.
+- **tray icon**: on Windows, the notification-area icon standing in for a menu
+  bar item, like a running timer's; there only while it has something to show.
+  Its tooltip is the item's title. A **badge** is short text drawn as the icon,
+  like the time a timer has left (`12m`). `StatusItem`.
+- **crosshair**: what `ocr` selects a screen region or window with: the
+  system's on the Mac; on Windows, lx's own over every screen, dimmed but for
+  the selection. `ScreenRegion`.
 
 ## Launcher
 

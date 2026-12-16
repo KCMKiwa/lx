@@ -117,6 +117,11 @@ import Testing
     #expect(throws: ConfigError.self) { try Config.parse("[hotkeys]\n[hotkeys]") }
   }
 
+  @Test func parsesAQuotedKeyWithAnEqualsSign() throws {
+    let config = try Config.parse("[hotkeys]\n\"cmd+=\" = \"Calculator\"  # zoom")
+    #expect(config.hotkeys == [HotkeyBinding(keys: "cmd+=", target: "Calculator")])
+  }
+
   @Test func parsesAliases() throws {
     let config = try Config.parse(
       """
@@ -751,6 +756,23 @@ import Testing
       file.text == "icons = false\n\n[quicklinks]\ngh = \"https://github.com/search?q={query}\"\n")
   }
 
+  @Test func editsAHotkeyOnTheEqualsKey() throws {
+    var file = ConfigFile("[hotkeys]\n")
+    file.setEntry("hotkeys", "cmd+=", "Calculator")
+    file.setEntry("hotkeys", "cmd+=", "define")
+    #expect(file.text == "[hotkeys]\n\"cmd+=\" = \"define\"\n")
+    #expect(try file.parse().hotkeys == [HotkeyBinding(keys: "cmd+=", target: "define")])
+    file.removeEntry("hotkeys", "cmd+=")
+    #expect(try file.parse().hotkeys.isEmpty)
+  }
+
+  @Test func renamingOntoALaterEntryReplacesIt() throws {
+    var file = ConfigFile("[aliases]\ngt = \"Ghostty\"\nsf = \"Safari\"\n")
+    file.setEntry("aliases", "sf", "Ghostty", replacing: "gt")
+    #expect(file.text == "[aliases]\nsf = \"Ghostty\"\n")
+    #expect(try file.parse().aliases == [Alias(keyword: "sf", target: "Ghostty")])
+  }
+
   @Test func refusesToSaveWhatDoesNotParse() {
     var file = ConfigFile("")
     file.set("search_url", .string("not a url"))
@@ -903,6 +925,12 @@ import Testing
     #expect(Countdown.parse("tea 10m") == nil)
     #expect(Countdown.parse("0m") == nil)
     #expect(Countdown.parse("10x") == nil)
+  }
+
+  @Test func rejectsDurationsTooLongToCount() {
+    #expect(Countdown.parse("1000000h") == TimerSpec(seconds: 3_600_000_000, label: ""))
+    #expect(Countdown.parse("99999999999999999999h tea") == nil)
+    #expect(Countdown.parse(String(repeating: "9", count: 400)) == nil)
   }
 
   @Test func parsesAlarms() {
