@@ -24,7 +24,8 @@ public enum Countdown {
 
   /// Reads a duration from the start of `text` and takes the rest as the label: `10m tea`,
   /// `1h30m`, `1h 30m`, `10 min`, `1.5h`. A bare number means minutes, or the next smaller
-  /// unit after one, so `1h30` and `1m 30` work too. nil without a duration of at least 1s.
+  /// unit after one, so `1h30` and `1m 30` work too. nil without a duration of at least 1s,
+  /// or with one of 1e15 s (31 million years) or more.
   /// A time of day instead, like `14:30`, `2pm`, `2:30 pm` or `at 7am`, makes an alarm for
   /// its next occurrence after `now`.
   public static func parse(
@@ -48,6 +49,8 @@ public enum Countdown {
       total += seconds
       index += used
     }
+    // Int(_:) traps past Int.max, and past 2^53 a Double no longer counts whole seconds.
+    guard total < 1e15 else { return nil }
     let rounded = Int(total.rounded())
     guard index > 0, rounded >= 1 else { return nil }
     let label =

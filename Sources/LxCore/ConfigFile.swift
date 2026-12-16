@@ -89,7 +89,9 @@ public struct ConfigFile: Equatable, Sendable {
       ?? range.first { Self.key(of: lines[$0]) == key }
     if let target {
       lines[target] = line
-      if old != nil, old != key, let dup = entryIndex(table, key), dup != target {
+      if old != nil, old != key,
+        let dup = body(table)?.first(where: { $0 != target && Self.key(of: lines[$0]) == key })
+      {
         lines.remove(at: dup)
       }
       return
@@ -144,7 +146,7 @@ public struct ConfigFile: Equatable, Sendable {
   /// The unquoted key of a `key = value` line; nil for comments, blanks and headers.
   static func key(of line: String) -> String? {
     let trimmed = line.trimmingCharacters(in: .whitespaces)
-    guard !trimmed.hasPrefix("#"), !trimmed.hasPrefix("["), let eq = trimmed.firstIndex(of: "=")
+    guard !trimmed.hasPrefix("#"), !trimmed.hasPrefix("["), let eq = Config.assignment(in: trimmed)
     else { return nil }
     let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces)
     return key.count >= 2 && key.hasPrefix("\"") && key.hasSuffix("\"")
