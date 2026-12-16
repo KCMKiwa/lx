@@ -19,9 +19,11 @@ Get the latest version from the
 Requires Windows 10 (version 1903 or later) or Windows 11. Nothing else to
 install: `lx.exe` is a single file.
 
-1. Open PowerShell (Start → type `powershell` → ↵) and paste:
+1. Open PowerShell (Start → type `powershell` → ↵), paste these lines as they
+   are and press ↵:
 
    ```powershell
+   [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
    $d = "$env:LOCALAPPDATA\Programs\lx"
    New-Item -ItemType Directory -Force $d | Out-Null
    $url = "https://github.com/KCMKiwa/lx/releases/latest/download/lx.exe"
