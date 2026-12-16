@@ -120,6 +120,23 @@ public readonly record struct Hotkey(uint KeyCode, uint Modifiers)
         return string.Join("+", parts);
     }
 
+    /// <summary>
+    /// The config text as the platform writes it: <see cref="Text"/> on the Mac; on Windows the
+    /// modifiers it parses to, named as on the keyboard and in Windows order, like
+    /// <c>ctrl+alt+t</c> for what the Mac writes <c>ctrl+opt+t</c>. Both parse back to the same hotkey.
+    /// </summary>
+    public string PlatformText(Platform? platform = null)
+    {
+        if ((platform ?? Platforms.Current) != Platform.Windows) return Text;
+        var parts = new List<string>();
+        if ((Modifiers & (Control | Command)) != 0) parts.Add("ctrl");
+        if ((Modifiers & Option) != 0) parts.Add("alt");
+        if ((Modifiers & Shift) != 0) parts.Add("shift");
+        if ((Modifiers & Win) != 0) parts.Add("win");
+        parts.Add(Name(KeyCode) ?? "?");
+        return string.Join("+", parts);
+    }
+
     /// <summary>The canonical name of a key code, e.g. "space" for 0x31; null for keys lx cannot bind.</summary>
     public static string? Name(uint keyCode)
     {
@@ -180,6 +197,34 @@ public readonly record struct Hotkey(uint KeyCode, uint Modifiers)
             return mods;
         }
     }
+
+    /// <summary>
+    /// The hotkey for a Windows key press: <paramref name="virtualKey"/> (VK_*) with
+    /// <c>RegisterHotKey</c>'s MOD_* <paramref name="win32Modifiers"/>. Ctrl becomes <see cref="Control"/>,
+    /// which is what <c>cmd</c> and <c>ctrl</c> parse to on Windows. null for keys lx cannot bind and
+    /// for no modifier, like <see cref="Parse"/>.
+    /// </summary>
+    public static Hotkey? FromWin32(uint virtualKey, uint win32Modifiers)
+    {
+        if (!Win32KeyCodes.Value.TryGetValue(virtualKey, out var code)) return null;
+        uint mods = 0;
+        if ((win32Modifiers & 0x1) != 0) mods |= Option;
+        if ((win32Modifiers & 0x2) != 0) mods |= Control;
+        if ((win32Modifiers & 0x4) != 0) mods |= Shift;
+        if ((win32Modifiers & 0x8) != 0) mods |= Win;
+        return mods == 0 ? null : new Hotkey(code, mods);
+    }
+
+    /// <summary>Key codes by Windows virtual key, the inverse of <see cref="Win32VirtualKey"/>.</summary>
+    private static readonly Lazy<Dictionary<uint, uint>> Win32KeyCodes = new(() =>
+    {
+        var map = new Dictionary<uint, uint>();
+        foreach (var code in KeyCodes.Values.Distinct())
+        {
+            if (new Hotkey(code, 0).Win32VirtualKey is { } vk) map[vk] = code;
+        }
+        return map;
+    });
 
     /// <summary>The Windows virtual-key code (VK_*) of the key; null for an unknown key code.</summary>
     public uint? Win32VirtualKey

@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LxCore.Tests" />
+    <!-- The app reuses the Swift-compatible text helpers (SwiftText). -->
+    <InternalsVisibleTo Include="lx" />
   </ItemGroup>
 
   <ItemGroup>

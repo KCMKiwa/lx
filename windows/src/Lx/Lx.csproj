@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The Windows app: WPF panel, NotifyIcon tray (Windows Forms). Placeholder for now. -->
+  <!-- The Windows app, lx.exe: the WPF panel, global hotkeys, toast and tray; ports Sources/lx. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -12,7 +12,20 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>12</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WFAC010 asks Windows Forms apps to set their DPI mode in code; lx is a WPF app, and WPF
+         takes per-monitor DPI awareness from the manifest. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Windows Forms is only here for the tray icon; its names (Panel, Application, Icon) would
+         clash with WPF's and lx's own. -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <!-- WPF leaves System.IO out of the implicit usings for its Shapes.Path; lx draws no shapes. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LxCore\LxCore.csproj" />
