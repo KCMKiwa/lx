@@ -566,8 +566,9 @@ public class ScriptTests
     [Fact]
     public void ScriptsSitBesideConfig()
     {
-        var config = Path.Combine("/tmp/xdg", "lx", "config.toml");
-        Assert.Equal(Path.Combine("/tmp/xdg", "lx", "scripts"), ScriptIndex.Directory(config));
+        var xdg = Path.Combine(Path.GetTempPath(), "xdg");
+        var config = Path.Combine(xdg, "lx", "config.toml");
+        Assert.Equal(Path.Combine(xdg, "lx", "scripts"), ScriptIndex.Directory(config));
     }
 }
 

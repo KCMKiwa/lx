@@ -38,7 +38,8 @@ public static partial class Markdown
     public static List<TextRun> Render(string text, int width = int.MaxValue)
     {
         var output = new Output();
-        var lines = text.Split('\n');
+        // Text from Windows ends lines with \r\n; one line each, like \n.
+        var lines = text.Replace("\r\n", "\n").Split('\n');
         // The fence and info string of the open code block, null outside one.
         (string Mark, string Info)? fence = null;
         int i = 0;
