@@ -293,4 +293,165 @@ internal static class Win32
 
     public const int ASSOCSTR_EXECUTABLE = 2;
     public const uint ASSOCF_INIT_IGNOREUNKNOWN = 0x00000400;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern int SetCurrentProcessExplicitAppUserModelID(string appID);
+
+    // MARK: - Top-level windows and processes (kill, ocr, clipboard history)
+
+    public const int WM_CLOSE = 0x0010;
+    public const int WM_CLIPBOARDUPDATE = 0x031D;
+    public const uint GW_OWNER = 4;
+    public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    public const int DWMWA_CLOAKED = 14;
+    public const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowTextLength(IntPtr hwnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hwnd, [Out] char[] className, int maxCount);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmFlush();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool QueryFullProcessImageName(IntPtr process, uint flags, [Out] char[] name, ref uint size);
+
+    /// <summary>The window's long extended style.</summary>
+    public static long ExtendedStyle(IntPtr hwnd) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, GWL_EXSTYLE).ToInt64() : (uint)GetWindowLong32(hwnd, GWL_EXSTYLE);
+
+    /// <summary>The window's class name, like <c>ApplicationFrameWindow</c>.</summary>
+    public static string ClassName(IntPtr hwnd)
+    {
+        var buffer = new char[256];
+        var length = GetClassName(hwnd, buffer, buffer.Length);
+        return length > 0 ? new string(buffer, 0, length) : "";
+    }
+
+    /// <summary>Whether DWM hides the window though it is "visible", like a suspended app's or one on another desktop.</summary>
+    public static bool IsCloaked(IntPtr hwnd)
+    {
+        try
+        {
+            return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The window's bounds on screen without its invisible resize border, in physical pixels.</summary>
+    public static RECT FrameBounds(IntPtr hwnd)
+    {
+        try
+        {
+            if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT bounds, Marshal.SizeOf<RECT>()) == 0)
+            {
+                return bounds;
+            }
+        }
+        catch (DllNotFoundException)
+        {
+        }
+        GetWindowRect(hwnd, out var rect);
+        return rect;
+    }
+
+    /// <summary>The full path of the process's program, or null when Windows won't say.</summary>
+    public static string? ImagePath(int pid)
+    {
+        var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            var buffer = new char[32768];
+            uint size = (uint)buffer.Length;
+            return QueryFullProcessImageName(process, 0, buffer, ref size) ? new string(buffer, 0, (int)size) : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    // MARK: - Clipboard
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+    // MARK: - TCP table (kill :port)
+
+    public const int AF_INET = 2, AF_INET6 = 23;
+    /// <summary><c>TCP_TABLE_OWNER_PID_LISTENER</c>: listening sockets with their process.</summary>
+    public const int TCP_TABLE_OWNER_PID_LISTENER = 3;
+    public const uint NO_ERROR = 0, ERROR_INSUFFICIENT_BUFFER = 122;
+
+    [DllImport("iphlpapi.dll", SetLastError = false)]
+    public static extern uint GetExtendedTcpTable(
+        IntPtr table, ref uint size, [MarshalAs(UnmanagedType.Bool)] bool order, uint addressFamily, int tableClass,
+        uint reserved);
+
+    // MARK: - Power (keep awake)
+
+    public const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x00000001;
+
+    [DllImport("kernel32.dll")]
+    public static extern uint SetThreadExecutionState(uint flags);
 }

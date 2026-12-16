@@ -31,4 +31,11 @@
     <ProjectReference Include="..\LxCore\LxCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- find asks Windows Search's index over OLE DB. -->
+    <PackageReference Include="System.Data.OleDb" Version="8.0.1" />
+    <!-- ocr reads QR codes, as Vision does on the Mac. -->
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+  </ItemGroup>
+
 </Project>

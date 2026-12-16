@@ -285,15 +285,12 @@ public static class BuiltIns
     /// Every command the launcher offers, in addition to apps. Commands that need app state (like
     /// clipboard history, which keeps a store) are built by the app and passed in.
     /// </summary>
-    // The Mac's list, in order: Define, Find, ai, clipboard, emoji, settings, initConfig, Kill,
-    // Translate, timer, keepAwake, OCR, Quit. The commands not ported yet go where their
-    // comments are, taking the same parameters as on the Mac.
-    public static List<Command> BuiltInCommands(SettingsCommand settings, InitConfigCommand initConfig) =>
+    public static List<Command> BuiltInCommands(
+        ClipboardCommand clipboard, EmojiCommand emoji, SettingsCommand settings, InitConfigCommand initConfig,
+        TimerCommand timer, KeepAwakeCommand keepAwake, AICommand ai) =>
     [
-        // new DefineCommand(), new FindCommand(), ai, clipboard, emoji,
-        settings, initConfig,
-        // new KillCommand(), new TranslateCommand(), timer, keepAwake, new OCRCommand(),
-        new QuitCommand(),
+        new DefineCommand(), new FindCommand(), ai, clipboard, emoji, settings, initConfig, new KillCommand(),
+        new TranslateCommand(), timer, keepAwake, new OCRCommand(), new QuitCommand(),
     ];
 
     /// <summary>Every inline the launcher asks, in order; the first match wins.</summary>

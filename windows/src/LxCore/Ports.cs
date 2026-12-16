@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Net;
+
 namespace Lx.Core;
 
 /// <summary>A process listening on a TCP port, as <c>lsof</c> reports it.</summary>
@@ -34,6 +37,74 @@ public static class Ports
     /// <summary>The arguments for <c>lsof</c> to list the listeners on <paramref name="port"/> in its field format.</summary>
     public static string[] LsofArguments(int port) =>
         ["lsof", "-nP", $"-iTCP:{port}", "-sTCP:LISTEN", "-F", "pcn"];
+
+    /// <summary>
+    /// The listening sockets in a table from <c>GetExtendedTcpTable</c> with
+    /// <c>TCP_TABLE_OWNER_PID_LISTENER</c>: a <c>MIB_TCPTABLE_OWNER_PID</c>, or with
+    /// <paramref name="ipv6"/> a <c>MIB_TCP6TABLE_OWNER_PID</c>, as the bytes Windows wrote. Each is
+    /// its process, its address as <c>lsof</c> prints it (<c>*:3000</c>, <c>127.0.0.1:3000</c>,
+    /// <c>[::1]:3000</c>) and its port. Rows past the end of <paramref name="table"/> are ignored.
+    /// </summary>
+    public static List<(int Pid, string Address, int Port)> ParseTcpTable(ReadOnlySpan<byte> table, bool ipv6)
+    {
+        var rows = new List<(int, string, int)>();
+        if (table.Length < 4) return rows;
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(table);
+        int size = ipv6 ? 56 : 24;
+        for (long i = 0; i < count; i++)
+        {
+            var offset = 4 + i * size;
+            if (offset + size > table.Length) break;
+            var row = table.Slice((int)offset, size);
+            uint state;
+            int pid, port;
+            string host;
+            if (ipv6)
+            {
+                var address = new IPAddress(row[..16].ToArray());
+                port = row[20] << 8 | row[21];
+                state = BinaryPrimitives.ReadUInt32LittleEndian(row[48..]);
+                pid = (int)BinaryPrimitives.ReadUInt32LittleEndian(row[52..]);
+                host = address.Equals(IPAddress.IPv6Any) ? "*" : $"[{address}]";
+            }
+            else
+            {
+                state = BinaryPrimitives.ReadUInt32LittleEndian(row);
+                var address = new IPAddress(row[4..8].ToArray());
+                port = row[8] << 8 | row[9];
+                pid = (int)BinaryPrimitives.ReadUInt32LittleEndian(row[20..]);
+                host = address.Equals(IPAddress.Any) ? "*" : address.ToString();
+            }
+            // MIB_TCP_STATE_LISTEN.
+            if (state != 2) continue;
+            rows.Add((pid, $"{host}:{port}", port));
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// The processes listening on <paramref name="port"/> among <paramref name="rows"/> (from
+    /// <see cref="ParseTcpTable"/>), in the order they first appear, each with its addresses once;
+    /// <paramref name="command"/> names a process.
+    /// </summary>
+    public static List<Listener> Listeners(
+        IEnumerable<(int Pid, string Address, int Port)> rows, int port, Func<int, string> command)
+    {
+        var order = new List<int>();
+        var addresses = new Dictionary<int, List<string>>();
+        foreach (var (pid, address, rowPort) in rows)
+        {
+            if (rowPort != port) continue;
+            if (!addresses.TryGetValue(pid, out var list))
+            {
+                list = [];
+                addresses[pid] = list;
+                order.Add(pid);
+            }
+            if (!list.Contains(address)) list.Add(address);
+        }
+        return order.Select(pid => new Listener(pid, command(pid), addresses[pid])).ToList();
+    }
 
     /// <summary>
     /// Parses <c>lsof -F pcn</c> output: a <c>p</c> line starts a process, <c>c</c> names it, <c>n</c>

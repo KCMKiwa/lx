@@ -59,6 +59,20 @@ public sealed class ScreenText : IEquatable<ScreenText>
         return kept.Count == 0 ? Nothing : Lines(kept);
     }
 
+    /// <summary>
+    /// How much to scale a <paramref name="width"/> × <paramref name="height"/> capture before
+    /// Windows' OCR reads it: down to fit <paramref name="maxDimension"/>
+    /// (<c>OcrEngine.MaxImageDimension</c>), else up to twice the size while that fits, since it
+    /// misses small text that Vision reads.
+    /// </summary>
+    public static double OcrScale(int width, int height, uint maxDimension)
+    {
+        var longer = Math.Max(width, height);
+        if (longer <= 0 || maxDimension == 0) return 1;
+        if (longer > maxDimension) return (double)maxDimension / longer;
+        return 2L * longer <= maxDimension ? 2 : 1;
+    }
+
     /// <summary>What to copy, one payload or line per line; null when nothing was found.</summary>
     public string? Text => Kind == Kinds.Nothing ? null : string.Join("\n", Items);
 

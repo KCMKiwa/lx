@@ -47,6 +47,8 @@ public partial class App : System.Windows.Application
             args.SetObserved();
         };
 
+        // Before a timer can schedule its notification, which Windows shows under lx's name.
+        Notifications.Register();
         appDelegate = new AppDelegate();
         if (!appDelegate.Start())
         {

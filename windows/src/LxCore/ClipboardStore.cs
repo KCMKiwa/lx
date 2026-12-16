@@ -283,3 +283,31 @@ public sealed class ClipboardStore
         return Convert.ToHexString(SHA256.HashData(key), 0, 16).ToLowerInvariant();
     }
 }
+
+/// <summary>
+/// Which clips must not be recorded on Windows: the formats password managers and other apps add
+/// to ask clipboard history and viewers to leave them alone, as <c>org.nspasteboard.ConcealedType</c>
+/// and its kin do on the Mac (<c>ClipboardWatcher.skipTypes</c>).
+/// </summary>
+public static class ClipboardPrivacy
+{
+    /// <summary>Its presence alone asks to be skipped.</summary>
+    public static readonly IReadOnlyList<string> SkipFormats =
+    [
+        "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore",
+    ];
+
+    /// <summary>A DWORD; 0 keeps the clip out of Windows' own clipboard history, and so out of lx's.</summary>
+    public const string HistoryFormat = "CanIncludeInClipboardHistory";
+
+    /// <summary>
+    /// Whether a clip offering <paramref name="formats"/> is concealed or transient;
+    /// <paramref name="historyValue"/> reads the <see cref="HistoryFormat"/> DWORD (null when it can't).
+    /// </summary>
+    public static bool Skip(IEnumerable<string> formats, Func<uint?> historyValue)
+    {
+        var list = formats.ToList();
+        if (list.Any(f => SkipFormats.Contains(f))) return true;
+        return list.Contains(HistoryFormat) && historyValue() == 0;
+    }
+}

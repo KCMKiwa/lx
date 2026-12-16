@@ -11,11 +11,18 @@ namespace Lx;
 internal sealed class AppDelegate : IDisposable
 {
     private readonly HotkeyCenter hotkeys = new();
+    private readonly ClipboardWatcher watcher = new();
+    private readonly Timers timers = new();
+    private readonly KeepAwake keepAwake = new();
     private readonly string configPath = Config.DefaultPath();
     private Database? database;
     private LauncherController launcher = null!;
     private SettingsCommand settings = null!;
     private InitConfigCommand initConfig = null!;
+    private ClipboardCommand clipboard = null!;
+    private ClipboardStore store = null!;
+    private TimerMenu timerMenu = null!;
+    private AICommand ai = null!;
     private DateTime? configStamp;
     private DispatcherTimer? configTimer;
     /// <summary>A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.</summary>
@@ -29,19 +36,42 @@ internal sealed class AppDelegate : IDisposable
         {
             Directory.CreateDirectory(AppPaths.Support);
             database = new Database(System.IO.Path.Combine(AppPaths.Support, "lx.db"));
+            store = new ClipboardStore(database, System.IO.Path.Combine(AppPaths.Support, "images"));
             settings = new SettingsCommand(configPath);
+            clipboard = new ClipboardCommand(store, watcher, settings.EnableClipboardHistory);
             initConfig = new InitConfigCommand(configPath);
-            // The commands still to come (clipboard, emoji, timer, keep awake, ai) are built here
-            // too, with what they need, and passed to BuiltInCommands; see Commands/Command.cs.
+            var timerCommand = new TimerCommand(timers);
+            var ai = new AICommand();
+            timerMenu = new TimerMenu(timers);
             launcher = new LauncherController(
                 new StartMenuApps(), new Frecency(database), new QueryHistory(database),
-                BuiltIns.BuiltInCommands(settings, initConfig));
+                BuiltIns.BuiltInCommands(
+                    clipboard, new EmojiCommand(new QueryHistory(database, "emoji", 50)), settings, initConfig,
+                    timerCommand, new KeepAwakeCommand(keepAwake), ai));
+            timerMenu.OnTick = () => launcher.Refresh(timerCommand);
+            ai.OnChange = () => launcher.Refresh(ai);
+            ai.Columns = () => launcher.Panel.DetailColumns;
+            this.ai = ai;
         }
         catch (Exception e)
         {
             Log.Error($"startup failed: {e}");
             return false;
         }
+
+        watcher.OnClip = clip =>
+        {
+            try
+            {
+                store.Add(clip);
+                launcher.Refresh(clipboard);
+            }
+            catch (Exception error) when (error is DatabaseError or IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"storing clip failed: {error}");
+            }
+        };
+        watcher.ImageDir = store.ImageDir;
 
         settings.Launcher = launcher;
         settings.OnSave = ApplyConfig;
@@ -53,8 +83,13 @@ internal sealed class AppDelegate : IDisposable
             else ApplyConfig();
         };
 
+        ai.OnAvailable = ApplyConfig;
+        ai.Check();
         ApplyConfig();
         launcher.ForgetMissing();
+        // Timers outlast lx, so one started before a restart still counts down.
+        timers.Reload();
+        keepAwake.Start();
         configTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         configTimer.Tick += (_, _) => CheckConfig();
         configTimer.Start();
@@ -74,6 +109,7 @@ internal sealed class AppDelegate : IDisposable
         disposed = true;
         configTimer?.Stop();
         hotkeys.Dispose();
+        watcher.Dispose();
         if (launcher != null) launcher.Panel.AllowClose = true;
         database?.Dispose();
     }
@@ -120,16 +156,20 @@ internal sealed class AppDelegate : IDisposable
         {
             problems.Add($"alias {alias.Keyword}: no app or command named {alias.Target}");
         }
-        // The clipboard worker turns its watcher on and off here (config.ClipboardHistory) and
-        // refreshes the clipboard command, as main.swift does.
+        watcher.IsEnabled = config.ClipboardHistory;
+        launcher.Refresh(clipboard);
 
         SetLaunchAtLogin(config.LaunchAtLogin);
         if (recording) return;
         hotkeys.UnregisterAll();
         var bindings = new List<(string Name, string Text, System.Action Action)>
         {
-            // main.swift also checks for DEEPSEEK_API_KEY here; that comes with the ai command.
-            ("launcher_hotkey", config.LauncherHotkey, () => launcher.Toggle()),
+            ("launcher_hotkey", config.LauncherHotkey, () =>
+            {
+                // DEEPSEEK_API_KEY may have been set since lx started.
+                ai.Check();
+                launcher.Toggle();
+            }),
         };
         foreach (var binding in config.Hotkeys)
         {

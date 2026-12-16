@@ -119,6 +119,28 @@ public static class Icon
         return geometry;
     }
 
+    /// <summary>
+    /// <paramref name="text"/> in bold Segoe UI, as large as fits <paramref name="box"/> across and
+    /// at most <paramref name="size"/> × 0.6 high, centred in it; null when there is nothing to draw.
+    /// The tray icon of a timer draws its time left this way.
+    /// </summary>
+    internal static Geometry? Text(string text, double size, Rect box)
+    {
+        var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Condensed);
+        var formatted = new FormattedText(
+            text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size * 0.6, Brushes.White, 1.0);
+        var geometry = formatted.BuildGeometry(new Point(0, 0));
+        var bounds = geometry.Bounds;
+        if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return null;
+        var scale = Math.Min(1, box.Width / bounds.Width);
+        var group = new TransformGroup();
+        group.Children.Add(new TranslateTransform(-bounds.X - bounds.Width / 2, -bounds.Y - bounds.Height / 2));
+        group.Children.Add(new ScaleTransform(scale, scale));
+        group.Children.Add(new TranslateTransform(box.X + box.Width / 2, box.Y + box.Height / 2));
+        geometry.Transform = group;
+        return geometry;
+    }
+
     private static Color Gray(double white)
     {
         var v = (byte)Math.Round(white * 255);

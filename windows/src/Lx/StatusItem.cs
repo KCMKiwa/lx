@@ -15,7 +15,9 @@ namespace Lx;
 /// </summary>
 /// <remarks>
 /// The notification area shows no text beside an icon, so <see cref="Title"/> (the countdown the
-/// Mac shows in the menu bar) is the icon's tooltip. Create, change and dispose it on the UI thread.
+/// Mac shows in the menu bar) is the icon's tooltip, and a few characters of it, like a timer's
+/// <c>12m</c>, can take the glyph's place in the icon (<see cref="Badge"/>). Create, change and
+/// dispose it on the UI thread.
 /// </remarks>
 internal sealed class StatusItem : IDisposable
 {
@@ -23,6 +25,7 @@ internal sealed class StatusItem : IDisposable
     private readonly Forms.ContextMenuStrip menu = new();
     private readonly string symbol;
     private System.Drawing.Icon? image;
+    private string? badge;
 
     /// <summary>
     /// Shows an icon drawing <paramref name="symbol"/>, the SF Symbol name the Mac uses (see
@@ -61,6 +64,21 @@ internal sealed class StatusItem : IDisposable
         set => icon.Text = value.Length > 127 ? value[..126] + "…" : value;
     }
 
+    /// <summary>
+    /// Text drawn in the icon instead of the glyph, like a timer's <c>12m</c>; three characters fit.
+    /// Null shows the glyph.
+    /// </summary>
+    public string? Badge
+    {
+        get => badge;
+        set
+        {
+            if (value == badge) return;
+            badge = value;
+            Draw();
+        }
+    }
+
     /// <summary>The menu's entries, asked for each time it opens: a title and what choosing it does.</summary>
     public Func<IReadOnlyList<(string Title, System.Action Run)>> Menu { get; set; } = () => [];
 
@@ -85,10 +103,10 @@ internal sealed class StatusItem : IDisposable
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            if (Icon.Glyph(symbol, size, new Rect(0, 0, size, size)) is { } glyph)
-            {
-                context.DrawGeometry(Theme.TrayIsDark ? Brushes.White : Brushes.Black, null, glyph);
-            }
+            var shape = badge != null
+                ? Icon.Text(badge, size, new Rect(0, 0, size, size))
+                : Icon.Glyph(symbol, size, new Rect(0, 0, size, size));
+            if (shape != null) context.DrawGeometry(Theme.TrayIsDark ? Brushes.White : Brushes.Black, null, shape);
         }
         var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
