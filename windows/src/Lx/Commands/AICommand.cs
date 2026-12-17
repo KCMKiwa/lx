@@ -48,6 +48,8 @@ public sealed class AICommand : ModeCommand
     /// <summary>The <c>reasoning_effort</c> for the next question.</summary>
     private string effort = "low";
     private AI? ai;
+    /// <summary><see cref="CheckSoon"/> is looking for the key.</summary>
+    private bool checking;
 
     public override string Id => "ai";
     public override string Name => "ai";
@@ -87,6 +89,41 @@ public sealed class AICommand : ModeCommand
     public void Check()
     {
         if (ai != null || ApiKey() is not { } key) return;
+        Found(key);
+    }
+
+    /// <summary>
+    /// <see cref="Check"/> with the lookup on the thread pool, for the hotkey: the user's and the
+    /// machine's variables are read from the registry, which can be slow after lx sat idle, and
+    /// the panel opens without waiting for it. Call on the UI thread.
+    /// </summary>
+    public void CheckSoon()
+    {
+        if (ai != null || checking) return;
+        checking = true;
+        _ = Look();
+
+        async Task Look()
+        {
+            string? key = null;
+            try
+            {
+                key = await Task.Run(ApiKey);
+            }
+            catch (Exception e)
+            {
+                Log.Error($"ai: looking for DEEPSEEK_API_KEY failed: {e.Message}");
+            }
+            finally
+            {
+                checking = false;
+            }
+            if (ai == null && key != null) Found(key);
+        }
+    }
+
+    private void Found(string key)
+    {
         ai = new AI(key);
         // Later, as the Mac's check finishes in a task of its own: it may re-register the hotkeys.
         dispatcher.BeginInvoke(() => OnAvailable?.Invoke());

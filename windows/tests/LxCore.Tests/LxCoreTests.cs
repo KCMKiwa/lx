@@ -88,6 +88,22 @@ public class FrecencyTests
         frecency.Prune(k => k != "/Applications/Gone.app");
         Assert.Equal(["/Applications/Safari.app"], frecency.Scores(now).Keys.Order());
     }
+
+    [Fact]
+    public void ScoresLaunchesReadEarlierAsTheDatabaseWould()
+    {
+        var frecency = new Frecency(new Database(":memory:"), maxAge: 10);
+        var start = DateTimeOffset.Now;
+        for (int i = 0; i < 10; i++) frecency.Record("old", start.AddDays(-3));
+        frecency.Record("new", start.AddMinutes(-5));
+        frecency.Record("new", start);
+        var launches = frecency.Launches();
+        // Read once, scored later, as the launcher does on opening: the same as asking the database then.
+        foreach (var later in new[] { start, start.AddMinutes(30), start.AddHours(2), start.AddDays(2), start.AddDays(9) })
+        {
+            Assert.Equal(frecency.Scores(later), Frecency.Scores(launches, later));
+        }
+    }
 }
 
 public class AppIndexTests

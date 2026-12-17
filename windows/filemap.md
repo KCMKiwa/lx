@@ -77,7 +77,7 @@ Namespace `Lx`. Built on Linux, run on Windows 10/11. ⌘ is Ctrl throughout, �
 - `src/Lx/ScreenRegion.cs` — `ScreenRegion`, the dimmed crosshair over every screen that picks a region or a window; Windows counterpart of `screencapture -i` in `Commands/OCRCommand.swift`.
 - `src/Lx/Workspace.cs` — open, reveal, default app, shell icons; ← the `NSWorkspace` calls.
 - `src/Lx/Win32.cs` — the Win32, DWM and shell P/Invoke declarations; no Swift original.
-- `src/Lx/Log.cs` — `Log` (`%LOCALAPPDATA%\lx\lx.log`) and `AppPaths`; ← `let log = Logger(…)` in `main.swift`.
+- `src/Lx/Log.cs` — `Log` (`%LOCALAPPDATA%\lx\lx.log`), `PhaseTimer` (logs a slow opening or query change, phase by phase) and `AppPaths`; ← `let log = Logger(…)` in `main.swift`.
 - `src/Lx/Commands/Command.cs` — `Action`, `Output`, `Detail`, `CommandKey`, `CommandAction`, `Command`, `ModeCommand`, `Inline`, `InlineResult`, `BuiltIns`; ← `Commands/Command.swift`.
 - `src/Lx/Commands/Icon.cs` — `Icon`: app icons and the tiled glyphs for SF Symbols; ← `Commands/Icon.swift`.
 - `src/Lx/Commands/CalculatorInline.cs` — ← `Commands/CalculatorInline.swift`.

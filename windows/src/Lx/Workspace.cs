@@ -67,7 +67,7 @@ internal static class Workspace
 
     /// <summary>
     /// The shell's icon for <paramref name="path"/>, 48 px where the shell has it, else 32 px;
-    /// <c>NSWorkspace.icon(forFile:)</c>. Call on the UI thread.
+    /// <c>NSWorkspace.icon(forFile:)</c>. Call on an STA thread: the UI thread, or the launcher's icon thread.
     /// </summary>
     public static ImageSource? Icon(string path)
     {

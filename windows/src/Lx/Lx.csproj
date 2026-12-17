@@ -22,6 +22,24 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
 
+  <!-- The published lx.exe (install.ps1, CI and release). Not compressed
+       (EnableCompressionInSingleFile): a compressed bundle unpacks its assemblies into private
+       memory, which Windows pages out while lx sits idle and reads back from the page file on the
+       next hotkey; uncompressed, they are mapped from lx.exe itself. ReadyToRun: lx's own
+       assemblies and libraries are precompiled, like the framework's, so the first opening needs
+       no JIT. Not composite, which would compile the whole framework again into one image
+       (+60 MB), and without the Windows SDK projection (+30 MB), which only OCR and timer
+       notifications use. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Windows Forms is only here for the tray icon; its names (Panel, Application, Icon) would
          clash with WPF's and lx's own. -->

@@ -35,6 +35,27 @@ internal static class Win32
 
     public const uint MOD_NOREPEAT = 0x4000;
 
+    /// <summary>When the message being handled was posted, in <see cref="Environment.TickCount"/> milliseconds.</summary>
+    [DllImport("user32.dll")]
+    private static extern int GetMessageTime();
+
+    /// <summary>
+    /// How long the message being handled, like the hotkey's, waited in the queue, in milliseconds:
+    /// how long the UI thread was busy before it got to it.
+    /// </summary>
+    public static long MessageAge()
+    {
+        try
+        {
+            var age = unchecked(Environment.TickCount - GetMessageTime());
+            return age is >= 0 and < 600_000 ? age : 0;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return 0;
+        }
+    }
+
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
