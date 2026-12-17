@@ -26,12 +26,15 @@ install: `lx.exe` is a single file.
    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
    $d = "$env:LOCALAPPDATA\Programs\lx"
    New-Item -ItemType Directory -Force $d | Out-Null
+   Get-Process lx -ErrorAction SilentlyContinue | Stop-Process -Force
+   Start-Sleep 1
    $url = "https://github.com/KCMKiwa/lx/releases/latest/download/lx.exe"
    Invoke-WebRequest $url -OutFile "$d\lx.exe"
    Start-Process "$d\lx.exe"
    ```
 
-   This downloads `lx.exe` to `%LOCALAPPDATA%\Programs\lx` and starts it.
+   This downloads `lx.exe` to `%LOCALAPPDATA%\Programs\lx` and starts it. Run
+   the same lines again to update: they quit a running lx first.
 
 2. Press **Alt+Space**. The lx panel opens in the middle of the screen.
 
