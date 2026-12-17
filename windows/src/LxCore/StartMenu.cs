@@ -16,6 +16,8 @@ public sealed class StartMenuApps : IAppSource
 
     public IReadOnlyList<AppItem> Scan() => Scan(dirs);
 
+    public IReadOnlyList<string> Folders => dirs;
+
     /// <summary>
     /// <c>%ProgramData%\Microsoft\Windows\Start Menu\Programs</c> and
     /// <c>%AppData%\Microsoft\Windows\Start Menu\Programs</c>; none off Windows.

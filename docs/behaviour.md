@@ -147,7 +147,8 @@ The Windows port (`windows/`) behaves the same except:
   PowerShell, `.py` via `py` (or `python`), Windows Script Host files via
   `cscript`.
 - Config is `%USERPROFILE%\.config\lx\config.toml`; data, clipboard history
-  and the log live in `%LOCALAPPDATA%\lx`.
+  and the log live in `%LOCALAPPDATA%\lx`. The log notes an opening of the
+  panel or a query change that took over 200 ms, with where the time went.
 - `launch_at_login` uses the current user's `Run` key
   (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
 - The panel has DWM's acrylic backdrop on Windows 11 22H2 and later, a solid

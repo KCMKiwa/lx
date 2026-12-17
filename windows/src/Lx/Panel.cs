@@ -702,6 +702,32 @@ public sealed class Panel : Window
         queryField.SelectAll();
     }
 
+    /// <summary>
+    /// Shows the panel once off screen, without taking the keyboard, and hides it again once it is
+    /// drawn: WPF's first layout, text setup and render then happen while lx starts, not on the
+    /// first opening.
+    /// </summary>
+    public void Warm()
+    {
+        if (shown || IsVisible) return;
+        Win32.SetWindowPos(hwnd, IntPtr.Zero, -32000, -32000, 0, 0,
+            Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        ShowActivated = false;
+        try
+        {
+            Show();
+        }
+        finally
+        {
+            ShowActivated = true;
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            // Unless the hotkey opened it meanwhile.
+            if (!shown) Hide();
+        });
+    }
+
     /// <summary>Moves the panel to the screen under the pointer, at its current height.</summary>
     private void Place()
     {

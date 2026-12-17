@@ -65,24 +65,10 @@ public sealed class CurrencyInline : Inline
     {
         try
         {
-            using var response = await Http.GetAsync(CurrencyConverter.Source);
-            var data = await response.Content.ReadAsByteArrayAsync();
-            var fresh = response.StatusCode == System.Net.HttpStatusCode.OK
-                ? CurrencyConverter.Parse(System.Text.Encoding.UTF8.GetString(data))
-                : null;
-            if (fresh == null) throw new InvalidDataException("cannot parse response");
-            rates = fresh;
+            // Off the UI thread: a keystroke starts it, and finding the proxy and connecting can
+            // block the thread they start on for seconds.
+            rates = await Task.Run(Download);
             nextFetch = DateTime.UtcNow + MaxAge;
-            try
-            {
-                Directory.CreateDirectory(AppPaths.Support);
-                var temporary = cache + ".tmp";
-                await File.WriteAllBytesAsync(temporary, data);
-                File.Move(temporary, cache, overwrite: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-            }
         }
         catch (Exception e)
         {
@@ -93,5 +79,27 @@ public sealed class CurrencyInline : Inline
         {
             fetching = false;
         }
+    }
+
+    /// <summary>The ECB's rates, saved to the cache file on the way; on the thread pool.</summary>
+    private async Task<CurrencyConverter.Rates> Download()
+    {
+        using var response = await Http.GetAsync(CurrencyConverter.Source);
+        var data = await response.Content.ReadAsByteArrayAsync();
+        var fresh = response.StatusCode == System.Net.HttpStatusCode.OK
+            ? CurrencyConverter.Parse(System.Text.Encoding.UTF8.GetString(data))
+            : null;
+        if (fresh == null) throw new InvalidDataException("cannot parse response");
+        try
+        {
+            Directory.CreateDirectory(AppPaths.Support);
+            var temporary = cache + ".tmp";
+            await File.WriteAllBytesAsync(temporary, data);
+            File.Move(temporary, cache, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return fresh;
     }
 }

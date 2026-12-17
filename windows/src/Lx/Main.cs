@@ -23,8 +23,13 @@ internal sealed class AppDelegate : IDisposable
     private ClipboardStore store = null!;
     private TimerMenu timerMenu = null!;
     private AICommand ai = null!;
+    private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private DateTime? configStamp;
-    private DispatcherTimer? configTimer;
+    /// <summary><see cref="configStamp"/> as ticks, for the check on the thread pool.</summary>
+    private long configTicks;
+    private System.Threading.Timer? configTimer;
+    /// <summary>A config check is running; a slow disk must not pile them up.</summary>
+    private int checkingConfig;
     /// <summary>A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.</summary>
     private bool recording;
     private bool disposed;
@@ -90,9 +95,10 @@ internal sealed class AppDelegate : IDisposable
         // Timers outlast lx, so one started before a restart still counts down.
         timers.Reload();
         keepAwake.Start();
-        configTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        configTimer.Tick += (_, _) => CheckConfig();
-        configTimer.Start();
+        // Every 2 s on the thread pool: a slow disk then never holds up the hotkey.
+        configTimer = new System.Threading.Timer(_ => CheckConfig(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        // Once lx has started and nothing else waits: what the first opening would do otherwise.
+        dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, launcher.Warm);
         return true;
     }
 
@@ -107,18 +113,37 @@ internal sealed class AppDelegate : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        configTimer?.Stop();
+        configTimer?.Dispose();
         hotkeys.Dispose();
         watcher.Dispose();
-        if (launcher != null) launcher.Panel.AllowClose = true;
+        if (launcher != null)
+        {
+            launcher.WriteDeferred();
+            launcher.Panel.AllowClose = true;
+        }
         database?.Dispose();
     }
 
-    /// <summary>Reloads the config when its modification date changes.</summary>
+    /// <summary>On the thread pool: reloads the config, on the UI thread, when its modification date changes.</summary>
     private void CheckConfig()
     {
-        if (Stamp() != configStamp) ApplyConfig();
+        if (Interlocked.Exchange(ref checkingConfig, 1) == 1) return;
+        try
+        {
+            var stamp = Stamp();
+            if (Ticks(stamp) == Volatile.Read(ref configTicks)) return;
+            dispatcher.BeginInvoke(() =>
+            {
+                if (!disposed && stamp != configStamp) ApplyConfig();
+            });
+        }
+        finally
+        {
+            Volatile.Write(ref checkingConfig, 0);
+        }
     }
+
+    private static long Ticks(DateTime? stamp) => stamp?.Ticks ?? -1;
 
     private DateTime? Stamp()
     {
@@ -136,6 +161,7 @@ internal sealed class AppDelegate : IDisposable
     private void ApplyConfig()
     {
         configStamp = Stamp();
+        Volatile.Write(ref configTicks, Ticks(configStamp));
         var problems = new List<string>();
         Config config;
         try
@@ -166,8 +192,8 @@ internal sealed class AppDelegate : IDisposable
         {
             ("launcher_hotkey", config.LauncherHotkey, () =>
             {
-                // DEEPSEEK_API_KEY may have been set since lx started.
-                ai.Check();
+                // DEEPSEEK_API_KEY may have been set since lx started; looked for without holding up the panel.
+                ai.CheckSoon();
                 launcher.Toggle();
             }),
         };

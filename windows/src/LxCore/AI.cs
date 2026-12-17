@@ -127,6 +127,15 @@ public sealed class HTTP
 
     private static readonly HttpClient Client = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 
+    /// <summary>
+    /// Sends on the thread pool: <see cref="HttpClient"/> finds the system proxy before its first
+    /// await, which with "automatically detect settings" (WPAD) can block for seconds, and callers
+    /// start on the UI thread.
+    /// </summary>
+    private static Task<HttpResponseMessage> Send(
+        HttpRequest request, HttpCompletionOption completion, CancellationToken cancellationToken) =>
+        Task.Run(() => Client.SendAsync(Message(request), completion, cancellationToken), cancellationToken);
+
     public static readonly HTTP Live = new(LiveLines, LiveData);
 
     private static HttpRequestMessage Message(HttpRequest request)
@@ -155,7 +164,7 @@ public sealed class HTTP
         HttpResponseMessage response;
         try
         {
-            response = await Client.SendAsync(Message(request), HttpCompletionOption.ResponseHeadersRead, waiting.Token);
+            response = await Send(request, HttpCompletionOption.ResponseHeadersRead, waiting.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -198,7 +207,7 @@ public sealed class HTTP
         waiting.CancelAfter(request.Timeout);
         try
         {
-            using var response = await Client.SendAsync(Message(request), waiting.Token);
+            using var response = await Send(request, HttpCompletionOption.ResponseContentRead, waiting.Token);
             var body = await response.Content.ReadAsByteArrayAsync(waiting.Token);
             return ((int)response.StatusCode, body);
         }

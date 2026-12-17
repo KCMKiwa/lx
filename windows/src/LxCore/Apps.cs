@@ -9,6 +9,9 @@ public sealed record AppItem(string Name, string Path);
 public interface IAppSource
 {
     IReadOnlyList<AppItem> Scan();
+
+    /// <summary>The folders <see cref="Scan"/> reads, watched so that a change brings a new scan.</summary>
+    IReadOnlyList<string> Folders => [];
 }
 
 /// <summary>Finds <c>.app</c> bundles in the standard application folders.</summary>
@@ -142,16 +145,27 @@ public sealed class Frecency
     }
 
     /// <summary>Scores for every launched key, as of <paramref name="now"/>.</summary>
-    public Dictionary<string, double> Scores(DateTimeOffset? now = null)
+    public Dictionary<string, double> Scores(DateTimeOffset? now = null) => Scores(Launches(), now);
+
+    /// <summary>Every launched key's count and last launch, to score later without the database.</summary>
+    public Dictionary<string, (double Count, double Time)> Launches()
     {
-        var at = SwiftText.Seconds(now ?? DateTimeOffset.Now);
-        var output = new Dictionary<string, double>();
+        var output = new Dictionary<string, (double Count, double Time)>();
         db.Run("SELECT key, count, ts FROM launches", null, row =>
         {
             if (row.Text(0) is not { } key) return;
-            var age = at - row.Double(2);
-            output[key] = Score(row.Double(1), age);
+            output[key] = (row.Double(1), row.Double(2));
         });
+        return output;
+    }
+
+    /// <summary>Scores for <paramref name="launches"/>, as read by <see cref="Launches"/>, as of <paramref name="now"/>.</summary>
+    public static Dictionary<string, double> Scores(
+        IReadOnlyDictionary<string, (double Count, double Time)> launches, DateTimeOffset? now = null)
+    {
+        var at = SwiftText.Seconds(now ?? DateTimeOffset.Now);
+        var output = new Dictionary<string, double>(launches.Count);
+        foreach (var (key, (count, time)) in launches) output[key] = Score(count, at - time);
         return output;
     }
 

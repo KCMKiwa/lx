@@ -270,6 +270,7 @@ public sealed class StartMenuTests : IDisposable
             [new AppItem("Notepad", notepad), new AppItem("Tool", tool), new AppItem("Terminal", terminal)],
             apps);
         Assert.Equal(apps, new StartMenuApps([common, user]).Scan());
+        Assert.Equal([common, user], ((IAppSource)new StartMenuApps([common, user])).Folders);
     }
 
     [Fact]

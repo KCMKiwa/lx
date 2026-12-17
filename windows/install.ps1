@@ -10,8 +10,9 @@ $project = Join-Path $PSScriptRoot 'src\Lx\Lx.csproj'
 $out = Join-Path $PSScriptRoot 'out'
 $target = Join-Path $env:LOCALAPPDATA 'Programs\lx'
 
+# Not compressed and ReadyToRun, so the panel opens without delay after lx sat idle (see Lx.csproj).
 dotnet publish $project -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -o $out
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 # A running lx holds lx.exe open, and a second start would only open its panel.

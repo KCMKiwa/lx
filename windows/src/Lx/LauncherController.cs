@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Lx.Core;
 
 namespace Lx;
@@ -37,8 +38,13 @@ internal sealed class LauncherController
 
     public Panel Panel { get; } = new();
     private readonly Toast toast = new();
+    private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly IAppSource appSource;
     private readonly Frecency frecency;
+    /// <summary>The launch counts as last read, scored on opening without asking the database.</summary>
+    private Dictionary<string, (double Count, double Time)> launches = [];
+    /// <summary>Database writes held back until the panel closes, so opening and typing never wait for the disk.</summary>
+    private readonly List<System.Action> deferred = [];
     private readonly QueryHistory queryHistory;
     private HistoryCursor historyCursor = new();
     private readonly IReadOnlyList<Command> commands;
@@ -102,6 +108,24 @@ internal sealed class LauncherController
     private int pendingID;
 
     private readonly Dictionary<string, ImageSource?> iconCache = [];
+    /// <summary>App icons are being read off the UI thread.</summary>
+    private bool warmingIcons;
+    /// <summary>App icons read on the UI thread because they were not cached yet, for the slow-query log.</summary>
+    private int iconsRead;
+
+    /// <summary>Watches the folders apps and scripts come from: a change there brings a scan, so opening needn't.</summary>
+    private readonly List<FileSystemWatcher> watchers = [];
+    /// <summary>Every folder a scan reads is watched; until then, each opening scans too, as it always did.</summary>
+    private bool watching;
+    /// <summary>A watcher failed or a missing folder appeared: set the watchers up again before the next scan.</summary>
+    private bool rewatch;
+    /// <summary>Waits for a burst of changes, like an install, to end before scanning.</summary>
+    private readonly DispatcherTimer scanSoon = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool scanning;
+    private bool scanAgain;
+    private DateTime lastScan;
+    /// <summary>How old the last scan may get before closing the panel scans anyway, for a change the watchers missed.</summary>
+    private static readonly TimeSpan ScanAnyway = TimeSpan.FromMinutes(10);
 
     /// <summary>A problem to show above the results, e.g. a broken config.</summary>
     public string? Notice { get; set; }
@@ -129,7 +153,11 @@ internal sealed class LauncherController
     public bool Icons
     {
         get => Panel.ShowIcons;
-        set => Panel.ShowIcons = value;
+        set
+        {
+            Panel.ShowIcons = value;
+            if (value) WarmIcons();
+        }
     }
 
     public LauncherController(IAppSource appSource, Frecency frecency, QueryHistory history, IReadOnlyList<Command> commands)
@@ -142,7 +170,10 @@ internal sealed class LauncherController
         Panel.OnQuery = query =>
         {
             historyCursor.Reset();
+            var timing = new PhaseTimer("query", queued: Win32.MessageAge());
+            var read = iconsRead;
             QueryChanged(query);
+            timing.Finish($"{items.Count} results, {iconsRead - read} icons read");
         };
         Panel.OnHistory = History;
         Panel.OnSubmit = Submit;
@@ -153,15 +184,37 @@ internal sealed class LauncherController
         Panel.OnLink = url => Perform(new Action.Open(url));
         Panel.OnKey = Key;
         Panel.OnHotkey = PanelHotkey;
-        // A hidden recorder would keep the hotkeys paused, so closing leaves it.
         Panel.OnDismiss = () =>
         {
+            // Once the panel is gone, so they cost no opening anything.
+            WriteDeferred();
+            if (watching && DateTime.UtcNow - lastScan > ScanAnyway) _ = Rescan();
+            // A hidden recorder would keep the hotkeys paused, so closing leaves it.
             if (!Recording) return;
             parents = [];
             Mode = null;
         };
         apps = appSource.Scan();
         SetScripts(ScanScripts());
+        lastScan = DateTime.UtcNow;
+        ReadLaunches();
+        scanSoon.Tick += (_, _) =>
+        {
+            scanSoon.Stop();
+            _ = Rescan();
+        };
+        Watch();
+    }
+
+    /// <summary>
+    /// The first-time work of opening, done once lx has started rather than on the first opening:
+    /// the panel's first layout and render, the command icons and the app icons.
+    /// </summary>
+    public void Warm()
+    {
+        foreach (var command in EveryCommand) _ = command.Icon;
+        WarmIcons();
+        Panel.Warm();
     }
 
     /// <summary>
@@ -189,8 +242,13 @@ internal sealed class LauncherController
     {
         var ids = EveryCommand.Select(c => $"cmd:{c.Id}").ToHashSet();
         Quietly(() => frecency.Prune(key => key.StartsWith("cmd:", StringComparison.Ordinal) ? ids.Contains(key) : File.Exists(key)));
+        ReadLaunches();
     }
 
+    /// <summary>
+    /// Opens or closes the panel. Opening touches no disk, registry or network: the apps, scripts,
+    /// launch counts and icons are kept up to date beforehand, so it is quick even after lx sat idle.
+    /// </summary>
     public void Toggle()
     {
         if (Panel.IsShown)
@@ -198,14 +256,47 @@ internal sealed class LauncherController
             Dismiss();
             return;
         }
+        var timing = new PhaseTimer("open", queued: Win32.MessageAge());
         scores = LoadScores();
+        timing.Mark("scores");
         EnterSearch();
+        timing.Mark("search");
         Panel.Present();
-        _ = Rescan();
+        timing.Mark("present");
+        // Unwatched folders are scanned on every opening, off the UI thread, as they always were.
+        if (!watching) _ = Rescan();
+        timing.FinishWhenDrawn(dispatcher);
     }
 
-    /// <summary>Looks for new apps and scripts off the UI thread and shows them if any changed.</summary>
+    /// <summary>
+    /// Looks for new apps and scripts off the UI thread and shows them if any changed. One scan
+    /// runs at a time; asking during one scans once more after it.
+    /// </summary>
     private async Task Rescan()
+    {
+        if (scanning)
+        {
+            scanAgain = true;
+            return;
+        }
+        scanning = true;
+        try
+        {
+            do
+            {
+                scanAgain = false;
+                if (rewatch) Watch();
+                await ScanOnce();
+            }
+            while (scanAgain);
+        }
+        finally
+        {
+            scanning = false;
+        }
+    }
+
+    private async Task ScanOnce()
     {
         IReadOnlyList<AppItem> fresh;
         List<Script> freshScripts;
@@ -218,24 +309,127 @@ internal sealed class LauncherController
             Log.Error($"rescan failed: {e.Message}");
             return;
         }
+        lastScan = DateTime.UtcNow;
         if (fresh.SequenceEqual(apps) && freshScripts.SequenceEqual(scripts)) return;
         apps = fresh;
         SetScripts(freshScripts);
         ForgetMissing();
         scores = LoadScores();
-        if (Mode == null) QueryChanged(Panel.Query);
+        // A hidden panel searches afresh when it opens.
+        if (Mode == null && Panel.IsShown) QueryChanged(Panel.Query);
+        WarmIcons();
     }
 
-    private Dictionary<string, double> LoadScores()
+    /// <summary>
+    /// Watches the app source's folders and the scripts folder. A folder that does not exist yet is
+    /// waited for at its nearest existing parent; once it appears, the watchers are set up again.
+    /// </summary>
+    private void Watch()
+    {
+        rewatch = false;
+        foreach (var watcher in watchers) watcher.Dispose();
+        watchers.Clear();
+        watching = true;
+        foreach (var folder in appSource.Folders)
+        {
+            Watch(folder, subfolders: true, NotifyFilters.FileName | NotifyFilters.DirectoryName);
+        }
+        // Scripts are read for their lx.name and lx.mode headers too, so edits count.
+        Watch(ScriptIndex.Directory(), subfolders: false, NotifyFilters.FileName | NotifyFilters.LastWrite);
+    }
+
+    private void Watch(string folder, bool subfolders, NotifyFilters filters)
     {
         try
         {
-            return frecency.Scores();
+            var path = System.IO.Path.GetFullPath(folder);
+            if (Directory.Exists(path))
+            {
+                Add(new FileSystemWatcher(path) { IncludeSubdirectories = subfolders, NotifyFilter = filters }, appears: false);
+                return;
+            }
+            var next = path;
+            var parent = System.IO.Path.GetDirectoryName(path);
+            while (parent != null && !Directory.Exists(parent))
+            {
+                next = parent;
+                parent = System.IO.Path.GetDirectoryName(parent);
+            }
+            if (parent == null)
+            {
+                watching = false;
+                return;
+            }
+            Add(new FileSystemWatcher(parent, System.IO.Path.GetFileName(next)) { NotifyFilter = NotifyFilters.DirectoryName },
+                appears: true);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Log.Error($"can't watch {folder}: {e.Message}");
+            watching = false;
+        }
+    }
+
+    /// <summary>Starts <paramref name="watcher"/>; <paramref name="appears"/>: it waits for a missing folder.</summary>
+    private void Add(FileSystemWatcher watcher, bool appears)
+    {
+        watchers.Add(watcher);
+        watcher.Created += (_, _) => Changed(appears, failed: false);
+        watcher.Deleted += (_, _) => Changed(appears, failed: false);
+        watcher.Changed += (_, _) => Changed(appears, failed: false);
+        watcher.Renamed += (_, _) => Changed(appears, failed: false);
+        watcher.Error += (_, e) =>
+        {
+            Log.Error($"watching {watcher.Path} failed: {e.GetException().Message}");
+            Changed(rewatch: true, failed: true);
+        };
+        watcher.EnableRaisingEvents = true;
+    }
+
+    /// <summary>On a watcher's thread: scans once the changes settle, on the UI thread.</summary>
+    private void Changed(bool rewatch, bool failed) =>
+        dispatcher.BeginInvoke(() =>
+        {
+            if (rewatch) this.rewatch = true;
+            // Until the watchers are back, opening scans as it did without them.
+            if (failed) watching = false;
+            scanSoon.Stop();
+            scanSoon.Start();
+        });
+
+    /// <summary>Scores the launch counts as of now, without the database.</summary>
+    private Dictionary<string, double> LoadScores() => Frecency.Scores(launches);
+
+    /// <summary>Reads the launch counts again, after they were written.</summary>
+    private void ReadLaunches()
+    {
+        try
+        {
+            launches = frecency.Launches();
         }
         catch (DatabaseError)
         {
-            return [];
+            launches = [];
         }
+    }
+
+    /// <summary>Counts a launch of <paramref name="key"/>; a failure only loses it.</summary>
+    private void RecordLaunch(string key)
+    {
+        Quietly(() => frecency.Record(key));
+        ReadLaunches();
+    }
+
+    /// <summary>Writes <paramref name="write"/> once the panel closes, or before anything reads or writes the same tables.</summary>
+    private void Defer(System.Action write) => deferred.Add(write);
+
+    /// <summary>The deferred writes, now: when the panel closes, before their tables are used, and before lx quits.</summary>
+    public void WriteDeferred()
+    {
+        if (deferred.Count == 0) return;
+        var writes = deferred.ToList();
+        deferred.Clear();
+        foreach (var write in writes) Quietly(write);
     }
 
     private void SetScripts(List<Script> fresh)
@@ -732,10 +926,12 @@ internal sealed class LauncherController
     private void EnterSearch()
     {
         // A query typed in a mode is remembered as `define word`, which offers the mode again.
+        // Written once the panel closes: on opening, it would be the one wait for the disk.
         if (Mode is { } mode && parents.Count == 0 && SwiftText.Trim(Panel.Query).Length > 0)
         {
             var query = Panel.Query;
-            Quietly(() => queryHistory.Record($"{mode.Name} {query}"));
+            var at = DateTimeOffset.Now;
+            Defer(() => queryHistory.Record($"{mode.Name} {query}", at));
         }
         CancelPending();
         parents = [];
@@ -838,6 +1034,7 @@ internal sealed class LauncherController
         if (!historyCursor.IsBrowsing)
         {
             if (delta >= 0) return false;
+            WriteDeferred();
             List<string> recent;
             try
             {
@@ -905,7 +1102,53 @@ internal sealed class LauncherController
         if (iconCache.TryGetValue(path, out var cached)) return cached;
         var image = Lx.Icon.App(path);
         iconCache[path] = image;
+        iconsRead++;
         return image;
+    }
+
+    /// <summary>
+    /// Reads the icons of apps not cached yet on a background thread of their own (the shell
+    /// wants an STA), so typing finds them cached instead of asking the shell for each row.
+    /// </summary>
+    private void WarmIcons()
+    {
+        if (!Icons || warmingIcons) return;
+        var listed = apps;
+        var paths = listed.Select(a => a.Path).Where(p => !iconCache.ContainsKey(p)).ToList();
+        if (paths.Count == 0) return;
+        warmingIcons = true;
+        var thread = new Thread(() =>
+        {
+            var read = new List<(string Path, ImageSource? Image)>();
+            foreach (var path in paths)
+            {
+                try
+                {
+                    read.Add((path, Lx.Icon.App(path)));
+                }
+                catch (Exception e)
+                {
+                    // Left out: the UI thread reads it when a row needs it, as it always did.
+                    Log.Error($"icon of {path}: {e.Message}");
+                }
+            }
+            // The frozen images belong to no thread; the dispatcher WPF made for this one can go.
+            Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown();
+            dispatcher.BeginInvoke(() =>
+            {
+                warmingIcons = false;
+                foreach (var (path, image) in read) iconCache.TryAdd(path, image);
+                // Apps found while these were read.
+                if (!ReferenceEquals(apps, listed)) WarmIcons();
+            });
+        })
+        {
+            IsBackground = true,
+            Name = "lx icons",
+            Priority = ThreadPriority.BelowNormal,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
     }
 
     private Item? ItemAt(int row)
@@ -925,15 +1168,16 @@ internal sealed class LauncherController
         }
         if (ItemAt(row) is not { } item) return;
         var query = Panel.Query;
+        WriteDeferred();
         Quietly(() => queryHistory.Record(query));
         switch (item)
         {
             case Item.App app:
-                Quietly(() => frecency.Record(item.Key));
+                RecordLaunch(item.Key);
                 Perform(new Action.Open(new Uri(app.Value.Path)));
                 break;
             case Item.CommandItem c:
-                Quietly(() => frecency.Record(item.Key));
+                RecordLaunch(item.Key);
                 Perform(c.Command.Run(c.Argument));
                 break;
             case Item.InlineItem i:
@@ -946,7 +1190,8 @@ internal sealed class LauncherController
     {
         if (Mode != null || ItemAt(row) is not Item.CommandItem { Command: ModeCommand command } item) return false;
         var query = Panel.Query;
-        Quietly(() => frecency.Record(item.Key));
+        RecordLaunch(item.Key);
+        WriteDeferred();
         Quietly(() => queryHistory.Record(query));
         Perform(command.Run(item.Argument));
         return true;
